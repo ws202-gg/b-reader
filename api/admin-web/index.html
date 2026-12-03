@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>Nom Unsh · Удирдлагын самбар</title>
+  <link rel="stylesheet" href="/admin/admin.css"><script defer src="/admin/admin.js"></script>
+</head>
+<body>
+  <header><div class="bar"><span class="brand"><i aria-hidden="true">N</i> Nom Unsh</span><span class="divider"></span><span>Удирдлага</span><button id="logout" class="quiet" hidden>Гарах</button></div></header>
+  <main>
+    <section id="gate" class="gate" aria-labelledby="login-title">
+      <div class="jacket" aria-hidden="true"><div class="binding"></div><span>Nom<br><em>Unsh</em></span><div class="orbit"></div></div>
+      <form id="login">
+        <h1 id="login-title">Админ нэвтрэх</h1>
+        <p>Админ эрхтэй уншигчийн бүртгэлээрээ нэвтэрнэ үү.</p>
+        <label for="email">Имэйл хаяг</label><input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">Нууц үг</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit" class="primary">Нэвтрэх</button>
+      </form>
+    </section>
+    <section id="desk" hidden>
+      <div class="heading"><div><h1>Номын хяналт</h1><p>Эрхийн үндэслэлийг нягталсны дараа нийтлэх зөвшөөрөл олгоно.</p></div><button id="refresh" class="quiet">Шинэчлэх</button></div>
+      <dl id="stats" class="stats"></dl>
+      <section class="panel">
+        <nav aria-label="Хянах жагсаалт"><button id="books" aria-pressed="true">Номын каталог</button><button id="accounts" aria-pressed="false">Хэрэглэгчид</button></nav>
+        <form id="search" role="search"><input id="query" type="search" maxlength="150" aria-label="Хайх"><button class="quiet">Хайх</button></form>
+        <label for="status-filter" id="status-label">Номын төлөв</label>
+        <select id="status-filter"><option value="pending">Хүлээгдэж буй</option><option value="approved">Зөвшөөрсөн</option><option value="rejected">Татгалзсан</option><option value="hidden">Нуусан</option><option value="all">Бүгд</option></select>
+        <div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
+        <p id="empty" role="status" hidden>Илэрц олдсонгүй.</p>
+        <footer><span id="range"></span><div><button id="prev" class="quiet">Өмнөх</button><button id="next" class="quiet">Дараах</button></div></footer>
+      </section>
+    </section>
+    <dialog id="review-dialog" aria-labelledby="review-title">
+      <div class="heading"><h2 id="review-title">Ном хянах</h2><button id="review-close" aria-label="Хаах">✕</button></div>
+      <p id="review-meta"></p>
+      <h3>Түгээх эрхийн мэдээлэл</h3><p id="review-rights" class="prewrap"></p>
+      <button id="review-file" hidden>PDF / EPUB нээх</button>
+      <a id="file-link" target="_blank" rel="noopener noreferrer" hidden>Файлыг шинэ цонхонд нээх</a>
+      <details><summary>Бичвэрийг унших</summary><pre id="review-text"></pre></details>
+      <h3>Шийдвэрийн түүх</h3><ul id="review-history"></ul>
+      <form id="decision-form">
+        <label for="review-note">Шалтгаан, шалгасан нотолгоо (10–2000 тэмдэгт)</label>
+        <textarea id="review-note" minlength="10" maxlength="2000" rows="4" required></textarea>
+        <label class="check"><input id="rights-verified" type="checkbox"> Номын агуулга болон түгээх эрхийн нотолгоог нягталсан.</label>
+        <div class="decision-actions"><button type="submit" id="approve" value="approve" class="primary">Зөвшөөрч нийтлэх</button>
+          <button type="submit" id="reject" value="reject" class="danger">Татгалзах / засвар хүсэх</button></div>
+      </form>
+      <p id="review-error" role="alert"></p>
+    </dialog>
+    <p id="notice" role="alert" hidden></p>
+  </main>
+</body>
+</html>

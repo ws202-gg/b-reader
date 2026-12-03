@@ -1,0 +1,28 @@
+{
+  "name": "nom-unsh-api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test:accounts": "npm run build && node --test tests/accounts.e2e.cjs",
+    "build": "tsc",
+    "start": "node --env-file-if-exists=.env dist/src/main.js",
+    "dev": "npm run build && npm start",
+    "admin:role": "npm run build && node --env-file-if-exists=.env dist/src/admin/role.js --local-development",
+    "seed": "node --env-file-if-exists=.env dist/seeds/books.js",
+    "test:integration": "npm run build && node --test tests/*.e2e.cjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "mongodb": "^6.20.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/node": "^22.18.0",
+    "@types/express": "^5.0.0",
+    "@types/multer": "^2.0.0"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "b-reader",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "setup": "npm --prefix api ci && npm --prefix nom-unsh ci",
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs --phone",
+    "api": "npm --prefix api run dev",
+    "web": "npm --prefix nom-unsh run web",
+    "build": "npm --prefix api run build && npm --prefix nom-unsh run typecheck && npm --prefix nom-unsh run export",
+    "admin:role": "npm --prefix api run admin:role --",
+    "seed": "npm --prefix api run build && npm --prefix api run seed",
+    "test": "node --test scripts/dev-support.test.mjs && npm --prefix nom-unsh run test:reader",
+    "test:integration": "npm --prefix api run test:integration"
+  }
+}
