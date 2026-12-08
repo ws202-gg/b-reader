@@ -7,14 +7,21 @@
   },
   "scripts": {
     "setup": "npm --prefix api ci && npm --prefix nom-unsh ci",
-    "dev": "node scripts/dev.mjs",
+    "dev": "concurrently -n API,APP -c blue,green \"npm run api\" \"npm run mobile\"",
     "start": "node scripts/dev.mjs --phone",
-    "api": "npm --prefix api run dev",
+    "api": "cd api && npm start",
     "web": "npm --prefix nom-unsh run web",
     "build": "npm --prefix api run build && npm --prefix nom-unsh run typecheck && npm --prefix nom-unsh run export",
     "admin:role": "npm --prefix api run admin:role --",
     "seed": "npm --prefix api run build && npm --prefix api run seed",
     "test": "node --test scripts/dev-support.test.mjs && npm --prefix nom-unsh run test:reader",
-    "test:integration": "npm --prefix api run test:integration"
+    "test:integration": "npm --prefix api run test:integration",
+    "mobile": "cd nom-unsh && npx expo start -c"
+  },
+  "dependencies": {
+    "expo": "^57.0.34"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

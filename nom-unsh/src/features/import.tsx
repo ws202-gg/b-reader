@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native';
 import * as Picker from 'expo-document-picker';
 import type { Detail, Genre } from '../../../shared/reader';
 import { ApiError, reader } from '../api/reader';
