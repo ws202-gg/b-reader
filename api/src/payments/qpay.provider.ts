@@ -33,6 +33,13 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
+/** QPay's error text (e.g. "PAYMENT_NOTFOUND"), shortened, for logs and refundError. */
+function errorDetail(json: unknown) {
+  const body = json && typeof json === 'object' ? (json as Record<string, unknown>) : {};
+  const text = [body.error, body.message].find((v) => typeof v === 'string' && v) ?? (typeof json === 'string' ? json : '');
+  return text ? ': ' + String(text).slice(0, 200) : '';
+}
+
 /**
  * QPay Merchant API v2. Response field names are read only through qpay.schema.ts.
  * The access token is kept in memory and shared by concurrent requests.
@@ -105,7 +112,7 @@ export class QpayProvider implements PaymentProvider {
         this.token = undefined;
         continue;
       }
-      if (r.status < 200 || r.status >= 300) throw new BadGatewayException(`QPay ${path} failed (${r.status})`);
+      if (r.status < 200 || r.status >= 300) throw new BadGatewayException(`QPay ${path} failed (${r.status}${errorDetail(r.json)})`);
       return r.json;
     }
   }
@@ -158,5 +165,19 @@ export class QpayProvider implements PaymentProvider {
       return { status: 'pending' };
     }
     return { status: 'paid', txn: paid.paymentId, ...(paid.bank ? { bank: paid.bank } : {}) };
+  }
+
+  /** DELETE /v2/invoice/{invoice_id}. */
+  async cancelInvoice(ref: string): Promise<void> {
+    await this.call('DELETE', '/v2/invoice/' + encodeURIComponent(ref));
+  }
+
+  /**
+   * DELETE /v2/payment/refund/{payment_id}. Only a 2xx answer counts as accepted;
+   * the response body is not documented, so nothing in it is relied on.
+   * Needs refund permission on the merchant account (see QPAY_REFUND_ENABLED).
+   */
+  async refund(txn: string, note: string): Promise<void> {
+    await this.call('DELETE', '/v2/payment/refund/' + encodeURIComponent(txn), { note: note.slice(0, 255) });
   }
 }

@@ -17,4 +17,9 @@ export class MockProvider implements PaymentProvider {
     const digits = parseInt(createHash('sha256').update(invoice.ref).digest('hex').slice(0, 8), 16) % 1e8;
     return { status: 'paid', txn: 'QP-' + String(digits).padStart(8, '0'), bank: 'Хаан банк' };
   }
+
+  /** Stateless, so cancelling changes nothing: a cancelled mock invoice still "pays" after the delay. */
+  async cancelInvoice(): Promise<void> {}
+
+  async refund(): Promise<void> {}
 }

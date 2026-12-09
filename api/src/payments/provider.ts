@@ -39,6 +39,13 @@ export interface PaymentProvider {
    * amount is what we charged: a payment for a different amount must not count as paid.
    */
   checkStatus(invoice: InvoiceRef): Promise<InvoiceStatus>;
+  /** Stops an unpaid invoice from being paid. Throws if the provider refuses. */
+  cancelInvoice(ref: string): Promise<void>;
+  /**
+   * Returns a payment to the payer. Resolves only when the provider accepted the
+   * refund; any doubt (error, timeout) must throw so the caller never assumes success.
+   */
+  refund(txn: string, note: string): Promise<void>;
 }
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
