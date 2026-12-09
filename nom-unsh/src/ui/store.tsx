@@ -11,16 +11,18 @@ export function Bar({
   back,
   children,
   gap = 4,
+  surface,
 }: {
   title?: string;
   back: () => void;
   children?: ReactNode;
   gap?: number;
+  surface?: boolean;
 }) {
   const s = useStyle();
   return (
     <Row style={{ flexWrap: 'nowrap', gap }}>
-      <ToolButton icon="arrow" label={s.t.back} onPress={back} />
+      <ToolButton icon="arrow" label={s.t.back} onPress={back} surface={surface} />
       <Label lines={2} style={{ flex: 1, fontWeight: '700', fontSize: 20 }}>
         {title}
       </Label>

@@ -25,6 +25,7 @@ import { Library, ReadingList, Shelf } from './src/features/library';
 import { Search, initialSearch } from './src/features/search';
 import { BookDetails } from './src/features/book-details';
 import { Payment, PaymentSuccess, PurchaseBar, forSale } from './src/features/purchase';
+import { ReceiptScreen, receiptBackground } from './src/features/receipt';
 import { ImportHub } from './src/features/import-hub';
 import { SavedLibrary } from './src/features/saved-library';
 import { Collections } from './src/features/collections';
@@ -53,6 +54,7 @@ type Screen =
   | 'detail'
   | 'payment'
   | 'paid'
+  | 'receipt'
   | 'editor'
   | 'read'
   | 'import'
@@ -381,7 +383,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
   );
   return (
     <Appearance.Provider value={s}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: screen === 'welcome' ? brand.white : s.paper }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: screen === 'welcome' ? brand.white : screen === 'receipt' ? receiptBackground(s) : s.paper }}>
         <StatusBar style={screen === 'welcome' ? 'dark' : s.dark ? 'light' : 'dark'} />
         {desktop && !['read', 'welcome', 'login', 'register'].includes(screen) && (
           <Row
@@ -476,7 +478,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
                   ? 1000
                   : isPersonal
                     ? 512
-                    : screen === 'detail' || screen === 'payment' || screen === 'paid'
+                    : screen === 'detail' || screen === 'payment' || screen === 'paid' || screen === 'receipt'
                       ? 620
                       : 1036,
               alignSelf: 'center',
@@ -485,8 +487,8 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               // The detail purchase bar (with its preview hint) covers ~140px at the bottom.
               paddingBottom: screen === 'detail' && book && forSale(book) ? 160 + insets.bottom : desktop ? 40 : 112 + insets.bottom,
               gap: 28,
-              ...(screen === 'login' || screen === 'register' || screen === 'welcome' || screen === 'paid'
-                ? { flexGrow: 1, justifyContent: screen === 'welcome' ? 'center' : 'flex-start', paddingBottom: (screen === 'paid' ? 24 : 32) + insets.bottom }
+              ...(screen === 'login' || screen === 'register' || screen === 'welcome' || screen === 'paid' || screen === 'receipt'
+                ? { flexGrow: 1, justifyContent: screen === 'welcome' ? 'center' : 'flex-start', paddingBottom: (screen === 'paid' || screen === 'receipt' ? 24 : 32) + insets.bottom }
                 : null),
             }}
           >
@@ -509,6 +511,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               screen !== 'detail' &&
               screen !== 'payment' &&
               screen !== 'paid' &&
+              screen !== 'receipt' &&
               screen !== 'search' &&
               screen !== 'collections' &&
               screen !== 'savedLibrary' &&
@@ -728,9 +731,11 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
                 book={book}
                 purchase={purchase}
                 read={() => read(book)}
-                receipt={() => {}}
+                receipt={() => go('receipt')}
                 library={() => nav('savedLibrary')}
               />
+            ) : screen === 'receipt' && purchase ? (
+              <ReceiptScreen purchaseId={purchase.id} back={() => go('paid')} />
             ) : screen === 'detail' && book ? (
               <View
                 style={{

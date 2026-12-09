@@ -27,6 +27,7 @@ export function ToolButton({
   color,
   selected,
   disabled,
+  surface,
 }: {
   label: string;
   icon: IconName;
@@ -34,6 +35,8 @@ export function ToolButton({
   color?: string;
   selected?: boolean;
   disabled?: boolean;
+  /** White (surface) fill instead of the pale chip, for buttons on a tinted page. */
+  surface?: boolean;
 }) {
   const s = useStyle();
   return (
@@ -48,7 +51,7 @@ export function ToolButton({
         minHeight: 44,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: color ? 'transparent' : pressed || selected ? s.banner : s.chip,
+        backgroundColor: color ? 'transparent' : pressed || selected ? s.banner : surface ? s.surface : s.chip,
         borderRadius: 24,
         borderWidth: color ? 0 : 1,
         borderColor: s.edge,

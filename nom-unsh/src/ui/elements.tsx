@@ -44,6 +44,10 @@ const paths = {
   next: 'M8 5l7 7-7 7',
   mail: 'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M3 7l9 6 9-6',
   lock: 'M5 11h14v9H5z M8 11V7a4 4 0 0 1 8 0v4',
+  // Figma receipt-screen icons (21px / 19px grids) on the 24px grid.
+  upload: 'M12 15V4 M16 8l-4-4-4 4 M5 13v6h14v-6',
+  download: 'M12 4v11 M17 10l-5 5-5-5 M5 20h14',
+  envelope: 'M4 7l8 6 8-6 M4 6h16v12H4z',
   // Figma icon/receipt (19px grid) on the 24px grid.
   receipt: 'M9 8h6 M9 12h6 M9 16h3 M6 3H18V21L16 19.5L14 21L12 19.5L10 21L8 19.5L6 21V3Z',
   // Figma icon/clock (14px grid) on the 24px grid.
