@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, { Line } from 'react-native-svg';
 import type { Receipt } from '../../../shared/reader';
-import { reader } from '../api/reader';
+import { ApiError, reader } from '../api/reader';
 import { brand, useStyle } from '../theme/theme';
 import { Icon, Label, Row, type IconName } from '../ui/elements';
 import { SoftPressable as Pressable } from '../ui/soft-pressable';
 import { Bar } from '../ui/store';
 import { ToolButton } from './profile';
+import { AuthError } from './auth-fields';
 import { formatDateTime, formatPrice, paymentMethod, successTone } from './purchase';
 
 type Strings = ReturnType<typeof useStyle>['t'];
@@ -71,22 +72,6 @@ async function sharePdf(r: Receipt, t: Strings, lang: 'mn' | 'en') {
   const { uri } = await Print.printToFileAsync({ html });
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');
   await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: r.receiptNo });
-}
-
-/** Email goes through the share sheet with the PDF; the web has no files to attach, so it opens a mail draft. */
-async function emailReceipt(r: Receipt, t: Strings, lang: 'mn' | 'en') {
-  if (Platform.OS !== 'web') return sharePdf(r, t, lang);
-  const body = [
-    `${t.receiptHeading} № ${r.receiptNo}`,
-    `${t.receiptDate}: ${formatDateTime(r.paidAt)}`,
-    `${t.receiptBook}: ${r.book.title[lang]} — ${r.book.author[lang]}`,
-    `${t.paymentMethod}: ${paymentMethod(r)}`,
-    ...(r.providerTxn ? [`${t.qpayTxn}: ${r.providerTxn}`] : []),
-    `${t.totalPaid}: ${formatPrice(r.amount)}`,
-  ].join('\n');
-  await Linking.openURL(
-    'mailto:?subject=' + encodeURIComponent(`Nom Unsh · ${r.receiptNo}`) + '&body=' + encodeURIComponent(body),
-  );
 }
 
 function Dashed() {
@@ -150,7 +135,8 @@ export function ReceiptScreen({ purchaseId, back }: { purchaseId: string; back: 
     { t, p } = s;
   const [r, setR] = useState<Receipt>(),
     [failed, setFailed] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [mail, setMail] = useState<{ state: 'idle' | 'sending' | 'sent' | 'error'; text?: string }>({ state: 'idle' });
   useEffect(() => {
     let live = true;
     reader
@@ -173,6 +159,21 @@ export function ReceiptScreen({ purchaseId, back }: { purchaseId: string; back: 
       setBusy(false);
     }
   }
+  /** The server emails HTML + PDF to the account's address; the purchase itself is never touched. */
+  async function sendEmail() {
+    if (!r || mail.state === 'sending') return;
+    setMail({ state: 'sending' });
+    try {
+      const { to } = await reader.emailReceipt(purchaseId, p.lang);
+      setMail({ state: 'sent', text: t.emailSent.replace('{email}', to) });
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      const text =
+        status === 503 ? t.emailOff : status === 429 ? t.emailWait : status === 400 ? t.emailNoAccount : t.emailFailed;
+      setMail({ state: 'error', text });
+    }
+  }
+  const sending = mail.state === 'sending';
   return (
     <View style={{ flexGrow: 1, gap: 16 }}>
       <Bar title={t.receiptTitle} back={back} gap={12} surface>
@@ -264,8 +265,17 @@ export function ReceiptScreen({ purchaseId, back }: { purchaseId: string; back: 
       <View style={{ flexGrow: 1, minHeight: 24 }} />
       <Row style={{ flexWrap: 'nowrap', gap: 10 }}>
         <Action primary icon="download" label={t.downloadPdf} disabled={!r || busy} onPress={() => act(sharePdf)} />
-        <Action icon="envelope" label={t.emailReceipt} disabled={!r || busy} onPress={() => act(emailReceipt)} />
+        <Action
+          icon={mail.state === 'sent' ? 'check' : 'envelope'}
+          label={sending ? t.emailSending : t.emailReceipt}
+          disabled={!r || busy || sending}
+          onPress={sendEmail}
+        />
       </Row>
+      {mail.state === 'error' && <AuthError message={mail.text!} />}
+      {mail.state === 'sent' && (
+        <Label style={{ fontSize: 13, textAlign: 'center', color: successTone(s).fg }}>{mail.text}</Label>
+      )}
     </View>
   );
 }

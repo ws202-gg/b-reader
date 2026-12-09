@@ -169,6 +169,8 @@ export const reader = {
   purchase: (id: string) => call<Purchase>('/books/' + id + '/purchase', 'POST'),
   purchaseStatus: (id: string) => call<Purchase>('/purchases/' + id),
   receipt: (id: string) => call<Receipt>('/purchases/' + id + '/receipt'),
+  emailReceipt: (id: string, lang: 'mn' | 'en') =>
+    call<{ ok: true; to: string }>('/purchases/' + id + '/receipt/email', 'POST', { lang }),
   create: (author: string, genre?: Genre) =>
     call<Detail>('/books', 'POST', { title: '', author, ...(genre ? { genre } : {}) }),
   edit: (
