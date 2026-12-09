@@ -7,7 +7,7 @@ import type { Request } from 'express';
 import { randomBytes } from 'node:crypto';
 import { Sessions, digest } from '../auth/sessions';
 import { realm } from '../auth/verification';
-import { Database, type BookRow } from '../database/database';
+import { Database, type BookRow, type PurchaseRow } from '../database/database';
 import { BooksService, publicBook, approvalState } from '../books/books.service';
 
 @Injectable()
@@ -33,12 +33,12 @@ export class AdminController {
   constructor(private db: Database, private sessions: Sessions, private booksService: BooksService) {}
   @Get('overview') @Header('Cache-Control', 'no-store')
   async overview() {
-    const [accounts, published, hidden, awaiting, rejected] = await Promise.all([
+    const [accounts, published, hidden, awaiting, rejected, refundPending] = await Promise.all([
       this.db.users.countDocuments({ 'account.realm': realm() }), this.db.books.countDocuments(publicBook),
       this.db.books.countDocuments({ hiddenByAdmin: true }), this.db.books.countDocuments(pending),
-      this.db.books.countDocuments({ approvalStatus: 'rejected' }),
+      this.db.books.countDocuments({ approvalStatus: 'rejected' }), this.db.purchases.countDocuments({ status: 'refund_pending' }),
     ]);
-    return { accounts, published, hidden, pending: awaiting, rejected };
+    return { accounts, published, hidden, pending: awaiting, rejected, refundPending };
   }
   @Get('books') @Header('Cache-Control', 'no-store')
   async books(@Query('offset') start = '0', @Query('q') q = '', @Query('status') status = 'all') {
@@ -97,6 +97,37 @@ export class AdminController {
       { projection: { _id: 0, 'account.email': 1, 'account.role': 1, 'account.createdAt': 1 } })
       .sort({ 'account.createdAt': -1, _id: 1 }).skip(offset).limit(limit + 1).toArray();
     return { items: rows.slice(0, limit).map(row => row.account), more: rows.length > limit };
+  }
+  /** Duplicate payments waiting for a refund (default), or already refunded ones. Search by receipt or payment id. */
+  @Get('refunds') @Header('Cache-Control', 'no-store')
+  async refunds(@Query('offset') start = '0', @Query('q') q = '', @Query('status') status = 'refund_pending') {
+    const { offset, pattern } = listQuery(start, q);
+    if (!['refund_pending', 'refunded'].includes(status)) throw new BadRequestException();
+    const filter: Filter<PurchaseRow> = { status: status as PurchaseRow['status'],
+      ...(pattern ? { $or: [{ receiptNo: pattern }, { providerTxn: pattern }] } : {}) };
+    const rows = await this.db.purchases.find(filter, { projection: { qrText: 0, banks: 0 } })
+      .sort({ paidAt: 1, _id: 1 }).skip(offset).limit(limit + 1).toArray();
+    const page = rows.slice(0, limit);
+    const [users, books] = await Promise.all([
+      this.db.users.find({ _id: { $in: page.map(r => r.user) } }, { projection: { 'account.email': 1 } }).toArray(),
+      this.db.books.find({ _id: { $in: page.map(r => r.book) } }, { projection: { title: 1 } }).toArray(),
+    ]);
+    const email = new Map(users.map(u => [u._id, u.account?.email ?? null])), title = new Map(books.map(b => [b._id, b.title]));
+    return { items: page.map(r => ({ id: r._id, receiptNo: r.receiptNo, amount: r.amount, provider: r.provider,
+      providerTxn: r.providerTxn ?? null, bank: r.bank ?? null, paidAt: r.paidAt?.getTime() ?? null,
+      refundedAt: r.refundedAt?.getTime() ?? null, refundError: r.refundError ?? null, refundedBy: r.refundedBy ?? null,
+      email: email.get(r.user) ?? null, title: title.get(r.book) ?? null })), more: rows.length > limit };
+  }
+  /** The admin returned the money outside the app (QPay portal, bank transfer). Only refund_pending rows can move. */
+  @Put('refunds/:id')
+  async markRefunded(@Param('id') id: string, @Headers('authorization') h: string, @Body('refunded') refunded: unknown) {
+    if (refunded !== true) throw new BadRequestException();
+    const admin = await this.sessions.user(h);
+    const result = await this.db.purchases.updateOne({ _id: id, status: 'refund_pending' }, {
+      $set: { status: 'refunded', refundedAt: new Date(), refundedBy: admin._id }, $unset: { refundError: '' },
+    });
+    if (!result.matchedCount) throw new ConflictException('Not waiting for a refund');
+    return { ok: true };
   }
   @Put('books/:id/visibility')
   async moderate(@Param('id') id: string, @Headers('authorization') h: string, @Body('hidden') hidden: unknown) {

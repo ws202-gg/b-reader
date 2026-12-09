@@ -73,7 +73,7 @@ async function operate(task) {
 }
 
 function renderStats(values) {
-  const labels = { pending: 'Хянах хүсэлт', published: 'Нийтэд харагдах', rejected: 'Татгалзсан', hidden: 'Нуусан', accounts: 'Бүртгэлтэй хэрэглэгч' };
+  const labels = { pending: 'Хянах хүсэлт', published: 'Нийтэд харагдах', rejected: 'Татгалзсан', hidden: 'Нуусан', accounts: 'Бүртгэлтэй хэрэглэгч', refundPending: 'Буцаах төлбөр' };
   el('stats').replaceChildren(...Object.entries(labels).map(([key, label]) => {
     const tile = document.createElement('div');
     tile.append(node('dt', label), node('dd', values[key].toLocaleString('mn-MN')));
@@ -112,25 +112,56 @@ function accountRow(account) {
   return row;
 }
 
+const money = amount => amount.toLocaleString('mn-MN') + '₮';
+const when = ms => ms ? new Date(ms).toLocaleString('mn-MN') : '—';
+function refundRow(item) {
+  const row = document.createElement('tr');
+  const payment = node('td', item.receiptNo);
+  payment.append(document.createElement('br'), node('small', [item.provider, item.bank, item.providerTxn].filter(Boolean).join(' · ')));
+  row.append(payment, node('td', item.title ? item.title.mn || item.title.en : '—'), node('td', item.email || 'Зочин'),
+    node('td', money(item.amount)), node('td', when(item.paidAt)));
+  const controls = document.createElement('td');
+  controls.className = 'actions';
+  if (item.refundedAt) {
+    controls.append(node('span', 'Буцаасан ' + when(item.refundedAt) + (item.refundedBy ? ' (гараар)' : '')));
+  } else {
+    controls.append(node('small', item.refundError || ''));
+    const done = node('button', 'Гараар буцаасан');
+    done.onclick = () => {
+      if (!confirm(item.receiptNo + ' · ' + money(item.amount) + '\nМөнгийг QPay эсвэл банкаар буцаасан гэдгээ баталж байна уу?')) return;
+      operate(async () => {
+        await request('/management/refunds/' + encodeURIComponent(item.id), 'PUT', { refunded: true });
+        await dashboard();
+        message('Буцаасан гэж тэмдэглэлээ.');
+      });
+    };
+    controls.append(done);
+  }
+  row.append(controls);
+  return row;
+}
+
 async function listing(nextSection = section, nextOffset = offset, nextTerm = term) {
-  const params = new URLSearchParams({ q: nextTerm, offset: String(nextOffset), status: statusFilter });
+  const params = new URLSearchParams({ q: nextTerm, offset: String(nextOffset) });
+  if (nextSection === 'books') params.set('status', statusFilter);
   const data = await request('/management/' + nextSection + '?' + params);
   section = nextSection;
   offset = nextOffset;
   term = nextTerm;
   const books = section === 'books';
   const head = document.createElement('tr');
-  const titles = books ? ['Номын нэр', 'Зохиогч', 'Формат', 'Төлөв', 'Үйлдэл'] : ['Имэйл хаяг', 'Эрх', 'Бүртгүүлсэн'];
+  const titles = books ? ['Номын нэр', 'Зохиогч', 'Формат', 'Төлөв', 'Үйлдэл']
+    : section === 'refunds' ? ['Баримт / гүйлгээ', 'Ном', 'Хэрэглэгч', 'Дүн', 'Төлсөн', 'Буцаалт']
+    : ['Имэйл хаяг', 'Эрх', 'Бүртгүүлсэн'];
   head.append(...titles.map(title => node('th', title)));
   el('columns').replaceChildren(head);
-  el('rows').replaceChildren(...data.items.map(books ? bookRow : accountRow));
+  el('rows').replaceChildren(...data.items.map(books ? bookRow : section === 'refunds' ? refundRow : accountRow));
   el('empty').hidden = data.items.length !== 0;
   el('range').textContent = data.items.length ? (offset + 1) + '–' + (offset + data.items.length) : '';
   el('prev').disabled = offset === 0;
   el('next').disabled = !data.more;
-  el('books').setAttribute('aria-pressed', String(books));
-  el('accounts').setAttribute('aria-pressed', String(!books));
-  el('query').placeholder = books ? 'Номын нэр, зохиогчоор хайх' : 'Имэйл хаягаар хайх';
+  for (const tab of ['books', 'accounts', 'refunds']) el(tab).setAttribute('aria-pressed', String(tab === section));
+  el('query').placeholder = books ? 'Номын нэр, зохиогчоор хайх' : section === 'refunds' ? 'Баримт, гүйлгээний дугаараар хайх' : 'Имэйл хаягаар хайх';
   el('query').value = term;
   el('status-filter').hidden = el('status-label').hidden = !books;
 }
@@ -163,7 +194,7 @@ el('logout').onclick = () => operate(async () => {
   try { await request('/auth/logout', 'POST'); } finally { signedOut(); }
 });
 el('refresh').onclick = () => operate(dashboard);
-for (const tab of ['books', 'accounts']) el(tab).onclick = () => operate(() => listing(tab, 0, ''));
+for (const tab of ['books', 'accounts', 'refunds']) el(tab).onclick = () => operate(() => listing(tab, 0, ''));
 el('search').onsubmit = event => {
   event.preventDefault();
   operate(() => listing(section, 0, el('query').value.trim()));
