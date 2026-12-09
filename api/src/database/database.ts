@@ -65,6 +65,12 @@ export interface PurchaseRow {
   createdAt: Date;
   expiresAt: Date;
   paidAt?: Date;
+  /** When a duplicate payment was returned (by the provider, or marked by an admin). */
+  refundedAt?: Date;
+  /** Why a refund is still pending: refunds off, the provider's error, or no answer. */
+  refundError?: string;
+  /** Admin user id that marked a manual refund. */
+  refundedBy?: string;
 }
 interface Entry {
   bookmark?: number;

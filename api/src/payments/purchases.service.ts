@@ -32,8 +32,13 @@ function view(row: PurchaseRow): Purchase {
     createdAt: row.createdAt.getTime(),
     expiresAt: row.expiresAt.getTime(),
     ...(row.paidAt ? { paidAt: row.paidAt.getTime() } : {}),
+    ...(row.refundedAt ? { refundedAt: row.refundedAt.getTime() } : {}),
   };
 }
+
+/** Shown in the admin list while a duplicate payment waits for a refund. */
+export const REFUND_OFF = 'Automatic refunds are off (QPAY_REFUND_ENABLED=false)';
+export const REFUND_UNCONFIRMED = 'Refund requested; no answer from the provider yet';
 
 @Injectable()
 export class PurchasesService {
@@ -42,6 +47,9 @@ export class PurchasesService {
     private books: BooksService,
     @Inject(PAYMENT_PROVIDER) private provider: PaymentProvider,
   ) {}
+
+  /** Off by default: duplicates then only wait as refund_pending for an admin. */
+  private refundsEnabled = process.env.QPAY_REFUND_ENABLED === 'true';
 
   /** Creates a QR invoice, or returns the still-open one for this book. */
   async start(bookId: string, user: string): Promise<Purchase> {
@@ -95,7 +103,9 @@ export class PurchasesService {
   async status(id: string, user: string): Promise<Purchase> {
     const row = await this.db.purchases.findOne({ _id: id, user });
     if (!row) throw new NotFoundException();
-    if (row.status !== 'pending') return view(row);
+    // A duplicate whose refund never started (e.g. a restart in between) gets it now.
+    if (row.status === 'duplicate') await this.refund(row._id);
+    if (row.status !== 'pending') return view((await this.db.purchases.findOne({ _id: id }))!);
     return view(await this.settle(row));
   }
 
@@ -108,16 +118,19 @@ export class PurchasesService {
   private async settle(row: PurchaseRow): Promise<PurchaseRow> {
     const result = await this.provider.checkStatus({ ref: row.providerRef, createdAt: row.createdAt, amount: row.amount });
     if (result.status === 'paid') {
+      const payment = { paidAt: new Date(), providerTxn: result.txn, ...(result.bank ? { bank: result.bank } : {}) };
+      // An invoice can still be paid after our countdown ran out; honour it.
+      const open = { _id: row._id, status: { $in: ['pending', 'expired'] as PurchaseRow['status'][] } };
+      let won = false;
       try {
-        await this.db.purchases.updateOne(
-          // An invoice can still be paid after our countdown ran out; honour it.
-          { _id: row._id, status: { $in: ['pending', 'expired'] } },
-          { $set: { status: 'paid', paidAt: new Date(), providerTxn: result.txn, ...(result.bank ? { bank: result.bank } : {}) } },
-        );
+        won = (await this.db.purchases.updateOne(open, { $set: { status: 'paid', ...payment } })).modifiedCount === 1;
       } catch (error) {
-        // Another invoice for the same book was already paid.
-        if (duplicateKey(error)) throw new ConflictException('Already purchased');
-        throw error;
+        if (!duplicateKey(error)) throw error;
+        // The unique (user, book, paid) index refused: the reader already owns this
+        // book through another purchase. Record the money, never a second copy, and return it.
+        await this.db.purchases.updateOne(open, { $set: { status: 'duplicate', ...payment } });
+        await this.refund(row._id);
+        return (await this.db.purchases.findOne({ _id: row._id }))!;
       }
       // Put the bought book on the reader's shelf without touching existing progress.
       await this.db.entries.updateOne(
@@ -125,10 +138,77 @@ export class PurchasesService {
         { $setOnInsert: { progress: 0, openedAt: 0 } },
         { upsert: true },
       );
+      if (won) await this.closeOthers(row);
     } else if (row.status === 'pending' && row.expiresAt.getTime() <= Date.now()) {
       await this.db.purchases.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'expired' } });
     }
     return (await this.db.purchases.findOne({ _id: row._id }))!;
+  }
+
+  /**
+   * After a purchase is paid, the reader's other open invoices for the same book
+   * must not take money. Each is checked first (a payment that slipped in becomes a
+   * duplicate and is refunded), then cancelled with the provider and expired here.
+   * Our 'expired' only stops the countdown; the provider's invoice may still be
+   * payable, so recently expired ones are cancelled too.
+   */
+  private async closeOthers(paid: PurchaseRow) {
+    const others = await this.db.purchases
+      .find({
+        user: paid.user,
+        book: paid.book,
+        _id: { $ne: paid._id },
+        provider: this.provider.name,
+        status: { $in: ['pending', 'expired'] },
+        createdAt: { $gt: new Date(Date.now() - 7 * 86400_000) },
+      })
+      .limit(20)
+      .toArray();
+    for (const other of others) {
+      try {
+        const now = await this.settle(other);
+        if (now.status !== 'pending' && now.status !== 'expired') continue;
+        await this.provider.cancelInvoice(other.providerRef);
+        await this.db.purchases.updateOne({ _id: other._id, status: 'pending' }, { $set: { status: 'expired' } });
+      } catch (error) {
+        // Left as it is: still pending rows keep being checked by polling and callbacks.
+        console.warn('[payments] could not close invoice', other._id, (error as Error).message);
+      }
+    }
+  }
+
+  /**
+   * Returns a duplicate payment. Idempotent and never optimistic:
+   * - the duplicate -> refund_pending update is the claim, so only one caller
+   *   ever asks the provider, and a payment is never refunded twice;
+   * - refunded is written only after the provider accepted the refund;
+   * - an error or a lost answer leaves refund_pending with the reason, for an
+   *   admin to check and finish by hand. There is no automatic retry.
+   */
+  private async refund(id: string) {
+    if (!this.refundsEnabled) {
+      await this.db.purchases.updateOne({ _id: id, status: 'duplicate' }, { $set: { status: 'refund_pending', refundError: REFUND_OFF } });
+      return;
+    }
+    const claimed = await this.db.purchases.findOneAndUpdate(
+      { _id: id, status: 'duplicate' },
+      { $set: { status: 'refund_pending', refundError: REFUND_UNCONFIRMED } },
+      { returnDocument: 'after' },
+    );
+    if (!claimed) return;
+    try {
+      if (!claimed.providerTxn) throw new Error('No payment id to refund');
+      await this.provider.refund(claimed.providerTxn, `Nom Unsh duplicate payment ${claimed.receiptNo}`);
+    } catch (error) {
+      const reason = ((error as Error).message || 'Refund failed').slice(0, 300);
+      console.warn('[payments] refund failed', id, reason);
+      await this.db.purchases.updateOne({ _id: id, status: 'refund_pending' }, { $set: { refundError: reason } });
+      return;
+    }
+    await this.db.purchases.updateOne(
+      { _id: id, status: 'refund_pending' },
+      { $set: { status: 'refunded', refundedAt: new Date() }, $unset: { refundError: '' } },
+    );
   }
 
   private lastCallback = new Map<string, number>();
