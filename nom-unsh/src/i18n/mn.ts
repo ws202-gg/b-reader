@@ -262,6 +262,8 @@ export default {
   verifyHint: 'Энэ кодыг уншуулж баримтын жинхэнэ эсэхийг шалгана',
   downloadPdf: 'PDF татах',
   emailReceipt: 'Имэйлээр авах',
+  purchasedTab: 'Худалдаж авсан',
+  purchasedBadge: 'Худалдаж авсан',
   startReading: 'Уншиж эхлэх',
   excerpt: 'Номоос унших хэсэг',
   format: 'Формат',

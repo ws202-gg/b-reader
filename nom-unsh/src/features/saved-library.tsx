@@ -12,9 +12,11 @@ export function SavedLibrary({ books, open, add, explore, collections, toggleFav
   collections: () => void; toggleFavorite: (b: Book) => void; busy: boolean;
 }) {
   const s = useStyle(), { t, p } = s;
-  const [tab, setTab] = useState<'saved' | 'reading' | 'favorites'>('saved');
+  // Open on purchases when the reader owns any, as after a checkout.
+  const [tab, setTab] = useState<'purchased' | 'saved' | 'reading' | 'favorites'>(() =>
+    books.some((b) => b.purchased) ? 'purchased' : 'saved');
   const [searching, setSearching] = useState(false), [query, setQuery] = useState('');
-  const visible = books.filter(b => (tab === 'reading' ? b.openedAt > 0 && b.progress < 100
+  const visible = books.filter(b => (tab === 'purchased' ? !!b.purchased : tab === 'reading' ? b.openedAt > 0 && b.progress < 100
     : tab === 'favorites' ? b.favorite : true) &&
     [b.title[p.lang], b.author[p.lang]].some(v => v.toLowerCase().includes(query.trim().toLowerCase())));
   return <View style={{ gap: 24 }}>
@@ -27,12 +29,12 @@ export function SavedLibrary({ books, open, add, explore, collections, toggleFav
     </Row>
     {searching && <Field autoFocus value={query} onChangeText={setQuery} placeholder={t.find} accessibilityLabel={t.find} />}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-      {(['saved', 'reading', 'favorites'] as const).map(value => <SoftPressable key={value}
+      {(['purchased', 'saved', 'reading', 'favorites'] as const).map(value => <SoftPressable key={value}
         accessibilityRole="tab" accessibilityState={{ selected: tab === value }} aria-selected={tab === value}
-        onPress={() => setTab(value)} style={{ paddingHorizontal: 17, minHeight: 40, borderRadius: 22,
+        onPress={() => setTab(value)} style={{ paddingHorizontal: 17, minHeight: 44, borderRadius: 22,
           backgroundColor: tab === value ? s.accent : s.wash, justifyContent: 'center' }}>
         <Label style={{ color: tab === value ? s.onAccent : s.text, fontWeight: '500' }}>
-          {value === 'reading' ? t.readingNow : t[value]}
+          {value === 'reading' ? t.readingNow : value === 'purchased' ? t.purchasedTab : t[value]}
         </Label>
       </SoftPressable>)}
       <Button compact icon="grid" label={t.collectionsTab} onPress={collections} />

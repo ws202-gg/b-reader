@@ -5,6 +5,7 @@ import { useStyle } from '../theme/theme';
 import { Button, Icon, Label, Row } from '../ui/elements';
 
 import { Cover } from '../ui/cover';
+import { formatPrice, successTone } from './purchase';
 import { BookRows, FeaturedBooks, GenreCards, SectionHeading } from './discovery';
 
 export function Progress({ value }: { value: number }) {
@@ -77,6 +78,26 @@ export function Shelf({
             <Label lines={1} style={{ fontSize: 12, color: s.muted }}>
               {b.author[p.lang]}
             </Label>
+            {rows && b.purchased && (
+              <Row
+                style={{
+                  alignSelf: 'flex-start',
+                  flexWrap: 'nowrap',
+                  gap: 4,
+                  marginTop: 6,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 10,
+                  backgroundColor: successTone(s).bg,
+                }}
+              >
+                <Icon name="check" size={12} color={successTone(s).fg} />
+                <Label style={{ fontSize: 11, fontWeight: '500', color: successTone(s).fg }}>
+                  {t.purchasedBadge}
+                  {b.price ? ' · ' + formatPrice(b.price) : ''}
+                </Label>
+              </Row>
+            )}
             {!b.published && <Label style={{ fontSize: 11, color: s.inkAccent }}>{b.approvalStatus === 'pending' ? t.reviewPending : b.approvalStatus === 'rejected' ? t.reviewRejected : t.private}</Label>}
           </View>
         </Pressable>

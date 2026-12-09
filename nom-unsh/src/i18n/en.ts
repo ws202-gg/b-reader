@@ -262,6 +262,8 @@ const en: typeof mn = {
   verifyHint: 'Scan this code to check that the receipt is genuine',
   downloadPdf: 'Download PDF',
   emailReceipt: 'Get by email',
+  purchasedTab: 'Purchased',
+  purchasedBadge: 'Purchased',
   startReading: 'Start reading',
   excerpt: 'Book excerpt',
   format: 'Format',

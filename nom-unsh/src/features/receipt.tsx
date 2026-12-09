@@ -11,7 +11,7 @@ import { Icon, Label, Row, type IconName } from '../ui/elements';
 import { SoftPressable as Pressable } from '../ui/soft-pressable';
 import { Bar } from '../ui/store';
 import { ToolButton } from './profile';
-import { formatDateTime, formatPrice, paymentMethod } from './purchase';
+import { formatDateTime, formatPrice, paymentMethod, successTone } from './purchase';
 
 type Strings = ReturnType<typeof useStyle>['t'];
 
@@ -207,15 +207,15 @@ export function ReceiptScreen({ purchaseId, back }: { purchaseId: string; back: 
               style={{
                 flexWrap: 'nowrap',
                 gap: 4,
-                backgroundColor: s.dark ? s.mint : '#e2f6ec',
+                backgroundColor: successTone(s).bg,
                 borderRadius: 10,
                 paddingLeft: 8,
                 paddingRight: 10,
                 paddingVertical: 4,
               }}
             >
-              <Icon name="check" size={12} color={s.dark ? '#5fd39b' : '#1c9461'} />
-              <Label style={{ fontSize: 11, fontWeight: '600', color: s.dark ? '#5fd39b' : '#1c9461' }}>{t.paidBadge}</Label>
+              <Icon name="check" size={12} color={successTone(s).fg} />
+              <Label style={{ fontSize: 11, fontWeight: '600', color: successTone(s).fg }}>{t.paidBadge}</Label>
             </Row>
           </Row>
           <View style={{ alignItems: 'center', gap: 2 }}>

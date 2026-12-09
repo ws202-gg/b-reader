@@ -14,6 +14,10 @@ import { Bar } from '../ui/store';
 /** 9900 → "9,900₮" (the grouping the Figma screens use in both languages). */
 export const formatPrice = (amount: number) => String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '₮';
 
+/** Green "paid" tint used by the success screen, receipt badge and library badge (Figma #e2f6ec / #1c9461). */
+export const successTone = (s: { dark: boolean; mint: string }) =>
+  s.dark ? { bg: s.mint, fg: '#5fd39b' } : { bg: '#e2f6ec', fg: '#1c9461' };
+
 /** A priced book the reader can still buy. */
 export const forSale = (book: Book): book is Book & { price: number } =>
   !!book.price && !book.purchased && !book.mine;
@@ -412,7 +416,7 @@ export function PaymentSuccess({
           width: 96,
           height: 96,
           borderRadius: 48,
-          backgroundColor: s.dark ? s.mint : '#e2f6ec',
+          backgroundColor: successTone(s).bg,
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -420,7 +424,7 @@ export function PaymentSuccess({
         <Svg width={46} height={46} viewBox="0 0 46 46" fill="none">
           <Path
             d="M9.58333 23.9583L18.2083 32.5833L36.4167 14.375"
-            stroke={s.dark ? '#5fd39b' : '#1c9461'}
+            stroke={successTone(s).fg}
             strokeWidth={4.6}
             strokeLinecap="round"
             strokeLinejoin="round"
