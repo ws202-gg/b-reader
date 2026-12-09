@@ -2,10 +2,9 @@
  * Every QPay v2 RESPONSE field we read lives in this file.
  *
  * The public docs (developer.qpay.mn, Merchant v2.0.0) document request bodies
- * but not response bodies. The names below follow what QPay integrations commonly
- * receive and are UNVERIFIED until checked against the sandbox:
- * run with QPAY_DEBUG=true, compare the logged responses with the names here,
- * and fix them in this one file only. Each reader throws QpayShapeError when a
+ * but not response bodies. Each section below says which names were confirmed
+ * against the sandbox (QPAY_DEBUG=true logs, 2026-12-10) and which are still
+ * UNVERIFIED. If QPay changes a name, fix it in this one file only. Each reader throws QpayShapeError when a
  * required field is missing, so a renamed field fails loudly instead of
  * silently marking something paid.
  */
@@ -24,9 +23,11 @@ const str = (v: unknown) => (typeof v === 'string' && v.length ? v : undefined);
 const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
 
 // ---- POST /v2/auth/token and /v2/auth/refresh --------------------------------
-// UNVERIFIED: access_token, refresh_token, expires_in, refresh_expires_in.
-// Docs: expires_in is a Unix timestamp in seconds (absolute). We also accept a
-// relative number of seconds, in case the sandbox differs.
+// VERIFIED: access_token, refresh_token, expires_in, refresh_expires_in
+// (also token_type, scope, which we ignore).
+// VERIFIED on sandbox (2026-12-10): expires_in and refresh_expires_in are Unix
+// timestamps in seconds (e.g. 1796921473), not durations. A value later than
+// now is read as a timestamp; anything smaller as a number of seconds.
 export interface QpayToken {
   access: string;
   refresh?: string;
@@ -38,7 +39,7 @@ export interface QpayToken {
 function expiry(v: unknown, now: number): number | undefined {
   const n = num(v);
   if (!Number.isFinite(n) || n <= 0) return undefined;
-  return n > 1e9 ? n * 1000 : now + n * 1000;
+  return n * 1000 > now ? n * 1000 : now + n * 1000;
 }
 export function readToken(body: unknown, now = Date.now()): QpayToken {
   const b = obj(body);
@@ -54,7 +55,10 @@ export function readToken(body: unknown, now = Date.now()): QpayToken {
 }
 
 // ---- POST /v2/invoice ---------------------------------------------------------
-// UNVERIFIED: invoice_id, qr_text, urls[] = { name, description, logo, link }.
+// VERIFIED: invoice_id, qr_text, urls[] = { name, description, logo, link }
+// (also qr_image as base64 PNG and qPay_shortUrl, unused). Sandbox returned 24
+// apps; name is English ("Khan bank"), description Mongolian ("Хаан банк"),
+// link like "khanbank://q?qPay_QRcode=...", logo an https URL.
 export function readInvoice(body: unknown): { invoiceId: string; qrText: string; banks: BankLink[] } {
   const b = obj(body);
   const invoiceId = str(b.invoice_id);
@@ -73,6 +77,8 @@ export function readInvoice(body: unknown): { invoiceId: string; qrText: string;
 }
 
 // ---- POST /v2/payment/check ---------------------------------------------------
+// VERIFIED (unpaid only): an unpaid invoice returns {"count":0,"rows":[]}.
+// Sandbox QR codes cannot be paid with a real bank, so the paid row stays
 // UNVERIFIED: rows[] = { payment_id, payment_status ('PAID'), payment_amount,
 // payment_currency, p2p_transactions[] = { account_bank_name, transaction_bank_code } }.
 // The bank name location is the least certain: we try p2p_transactions first,

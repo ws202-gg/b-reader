@@ -215,3 +215,19 @@ test('QPay: startup fails clearly when settings are missing', { timeout: 30000 }
   assert.notEqual(code, 0);
   assert.match(out, /PAYMENT_PROVIDER=qpay needs QPAY_BASE_URL, QPAY_USERNAME, QPAY_PASSWORD, QPAY_INVOICE_CODE/);
 });
+
+test('QPay: token expiry as Unix timestamp or seconds; long log strings shortened', () => {
+  const { readToken } = require('../dist/src/payments/qpay.schema.js');
+  const { redact } = require('../dist/src/payments/qpay.provider.js');
+  const now = 1796860000_000;
+  // Sandbox sends a Unix timestamp later than now.
+  const abs = readToken({ access_token: 'a', expires_in: 1796921473, refresh_expires_in: 1796921473 }, now);
+  assert.equal(abs.accessExpires, 1796921473_000);
+  assert.equal(abs.refreshExpires, 1796921473_000);
+  // A value smaller than now is a number of seconds.
+  assert.equal(readToken({ access_token: 'a', expires_in: 3600 }, now).accessExpires, now + 3600_000);
+  const logged = redact({ qr_image: 'x'.repeat(10000), qr_text: 'short', access_token: 't' });
+  assert.match(logged.qr_image, /…\(10000 chars\)$/);
+  assert.equal(logged.qr_text, 'short');
+  assert.equal(logged.access_token, '***');
+});

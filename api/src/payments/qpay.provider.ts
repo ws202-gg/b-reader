@@ -21,11 +21,15 @@ const EARLY_MS = 60_000;
 const TIMEOUT_MS = 15_000;
 const SECRET = /token|password|secret|authorization/i;
 
-/** Deep copy with secret-looking values replaced, for debug logs. */
+/** Longer strings (the invoice's base64 qr_image is ~10 KB) are shortened in debug logs. */
+const LOG_MAX = 300;
+
+/** Deep copy with secret-looking values replaced and huge strings shortened, for debug logs. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === 'object')
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, SECRET.test(k) ? '***' : redact(v)]));
+  if (typeof value === 'string' && value.length > LOG_MAX) return value.slice(0, 60) + `…(${value.length} chars)`;
   return value;
 }
 
