@@ -28,6 +28,7 @@ function view(row: PurchaseRow): Purchase {
     qrText: row.qrText,
     receiptNo: row.receiptNo,
     ...(row.bank ? { bank: row.bank } : {}),
+    ...(row.banks?.length && row.status === 'pending' ? { banks: row.banks } : {}),
     createdAt: row.createdAt.getTime(),
     expiresAt: row.expiresAt.getTime(),
     ...(row.paidAt ? { paidAt: row.paidAt.getTime() } : {}),
@@ -73,6 +74,7 @@ export class PurchasesService {
       provider: this.provider.name,
       providerRef: invoice.ref,
       qrText: invoice.qrText,
+      ...(invoice.banks?.length ? { banks: invoice.banks } : {}),
       receiptNo: receiptNumber(createdAt.getTime()),
       createdAt,
       expiresAt: new Date(createdAt.getTime() + INVOICE_TTL_MS),
@@ -95,7 +97,7 @@ export class PurchasesService {
     if (!row) throw new NotFoundException();
     if (row.status !== 'pending') return view(row);
 
-    const result = await this.provider.checkStatus({ ref: row.providerRef, createdAt: row.createdAt });
+    const result = await this.provider.checkStatus({ ref: row.providerRef, createdAt: row.createdAt, amount: row.amount });
     if (result.status === 'paid') {
       const paidAt = new Date();
       try {

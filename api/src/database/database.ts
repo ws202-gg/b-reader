@@ -3,6 +3,7 @@ import type { Realm } from '../auth/verification';
 import { GridFSBucket, MongoClient, ObjectId } from 'mongodb';
 import type {
   ApprovalStatus,
+  BankLink,
   BookmarkItem,
   Chapter,
   ChapterItem,
@@ -58,6 +59,8 @@ export interface PurchaseRow {
   providerTxn?: string;
   qrText: string;
   bank?: string;
+  /** Bank app deep links from the provider's invoice (QPay). */
+  banks?: BankLink[];
   receiptNo: string;
   createdAt: Date;
   expiresAt: Date;
