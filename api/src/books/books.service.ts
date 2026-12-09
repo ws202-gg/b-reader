@@ -8,6 +8,7 @@ import type { Filter } from 'mongodb';
 import { Database, BookRow } from '../database/database';
 import { digest } from '../auth/sessions';
 import { detectLanguages, extractBookContent } from './extract';
+import { priceOf } from '../payments/price';
 import type {
   Book,
   BookReview,
@@ -75,6 +76,19 @@ export class BooksService {
     if (!book) throw new NotFoundException();
     return book;
   }
+  /** Ids among `books` that the user has paid for. */
+  private async bought(user: string, books: string[]) {
+    if (!books.length) return new Set<string>();
+    const rows = await this.db.purchases
+      .find({ user, book: { $in: books }, status: 'paid' }, { projection: { book: 1 } })
+      .toArray();
+    return new Set(rows.map((r) => r.book));
+  }
+  /** A priced book that this user neither owns nor bought: only the first chapter may be read. */
+  async locked(book: BookRow, user: string) {
+    if (priceOf(book) === undefined || book.owner === user) return false;
+    return !(await this.bought(user, [book._id])).has(book._id);
+  }
   private async summaries(rows: BookRow[], user: string): Promise<Book[]> {
     if (!rows.length) return [];
     const ids = rows.flatMap((b) => (b.demoReceipt ? [b._id, b.demoReceipt.id] : [b._id]));
@@ -91,6 +105,7 @@ export class BooksService {
         { $group: { _id: '$book', count: { $sum: 1 } } },
       ])
       .toArray();
+    const bought = await this.bought(user, rows.map((b) => b._id));
     const reads = new Map(readership.map((r) => [r._id, r.count]));
     const byBook = new Map(ratings.map((r) => [r._id, r]));
     const byId = new Map(entries.map((e) => [e.book, e]));
@@ -124,7 +139,8 @@ export class BooksService {
         ...(b.owner === user ? { rejectionReason: b.rejectionReason } : {}),
         hiddenByAdmin: b.hiddenByAdmin === true,
         mine: b.owner === user && !b.demoReceipt,
-        ...(b.demoReceipt ? { purchased: true } : {}),
+        ...(b.demoReceipt || bought.has(b._id) ? { purchased: true } : {}),
+        ...(priceOf(b) !== undefined ? { price: priceOf(b) } : {}),
         saved: !!e || b.owner === user,
         progress: e?.progress ?? 0,
         openedAt: e?.openedAt ?? 0,
@@ -340,6 +356,17 @@ export class BooksService {
             order: 0,
           },
         ];
+    if (await this.locked(book, user)) {
+      // Preview only: never send the rest of a paid book before purchase.
+      const first = [...items].sort((a, b) => a.order - b.order)[0];
+      return {
+        ...(await this.summaries([book], user))[0],
+        extracted: book.extracted,
+        locked: true,
+        chapters: first ? [first] : [],
+        chapter: { title: first?.title ?? pair(''), text: first?.text ?? pair(''), version: book.version },
+      };
+    }
     const primary = chapterDoc ?? items[0];
     return {
       ...(await this.summaries([book], user))[0],

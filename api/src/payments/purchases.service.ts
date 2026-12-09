@@ -3,17 +3,12 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import type { Purchase, Receipt } from '../../../shared/reader';
 import { BooksService } from '../books/books.service';
-import { BookRow, Database, PurchaseRow } from '../database/database';
+import { Database, PurchaseRow } from '../database/database';
+import { priceOf } from './price';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './provider';
 
 /** How long a QR invoice stays payable. Matches the 05:00 countdown in the app. */
 export const INVOICE_TTL_MS = 5 * 60_000;
-
-/** A book's price when it is a valid positive whole number of tugrik, otherwise undefined (free). */
-export function priceOf(book: Pick<BookRow, 'price'>): number | undefined {
-  const { price } = book;
-  return typeof price === 'number' && Number.isSafeInteger(price) && price > 0 ? price : undefined;
-}
 
 const duplicateKey = (error: unknown) => error instanceof MongoServerError && error.code === 11000;
 

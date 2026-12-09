@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Headers,
   NotFoundException,
@@ -186,6 +187,7 @@ export class BooksController {
     const user = (await this.sessions.user(h))._id;
     const book = await this.books.visible(id, user);
     if (!book.fileKey && !book.fileId) throw new NotFoundException();
+    if (await this.books.locked(book, user)) throw new ForbiddenException('Purchase required');
     const ticket = randomBytes(32).toString('hex');
     await this.db.tickets.insertOne({
       _id: digest(ticket),
@@ -211,6 +213,7 @@ export class BooksController {
       : await this.books.visible(access.book, access.user);
     if (!book) throw new NotFoundException();
     if (!book.fileKey && !book.fileId) throw new NotFoundException();
+    if (!access.review && (await this.books.locked(book, access.user))) throw new ForbiddenException('Purchase required');
     const webOrigins = (
       process.env.WEB_ORIGINS || 'http://localhost:8081,http://127.0.0.1:8081'
     ).split(',').map((origin) => origin.trim()).filter(Boolean).join(' ');
