@@ -96,14 +96,23 @@ export class PurchasesService {
     const row = await this.db.purchases.findOne({ _id: id, user });
     if (!row) throw new NotFoundException();
     if (row.status !== 'pending') return view(row);
+    return view(await this.settle(row));
+  }
 
+  /**
+   * Asks the provider about one invoice and records the outcome. Safe to run
+   * concurrently and repeatedly (polling + callbacks): the pending/expired -> paid
+   * update matches on the old status, so only one caller wins, and the shelf
+   * upsert only ever inserts.
+   */
+  private async settle(row: PurchaseRow): Promise<PurchaseRow> {
     const result = await this.provider.checkStatus({ ref: row.providerRef, createdAt: row.createdAt, amount: row.amount });
     if (result.status === 'paid') {
-      const paidAt = new Date();
       try {
         await this.db.purchases.updateOne(
-          { _id: id, status: 'pending' },
-          { $set: { status: 'paid', paidAt, providerTxn: result.txn, ...(result.bank ? { bank: result.bank } : {}) } },
+          // An invoice can still be paid after our countdown ran out; honour it.
+          { _id: row._id, status: { $in: ['pending', 'expired'] } },
+          { $set: { status: 'paid', paidAt: new Date(), providerTxn: result.txn, ...(result.bank ? { bank: result.bank } : {}) } },
         );
       } catch (error) {
         // Another invoice for the same book was already paid.
@@ -112,15 +121,40 @@ export class PurchasesService {
       }
       // Put the bought book on the reader's shelf without touching existing progress.
       await this.db.entries.updateOne(
-        { user, book: row.book },
+        { user: row.user, book: row.book },
         { $setOnInsert: { progress: 0, openedAt: 0 } },
         { upsert: true },
       );
-    } else if (row.expiresAt.getTime() <= Date.now()) {
-      await this.db.purchases.updateOne({ _id: id, status: 'pending' }, { $set: { status: 'expired' } });
+    } else if (row.status === 'pending' && row.expiresAt.getTime() <= Date.now()) {
+      await this.db.purchases.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'expired' } });
     }
-    const current = await this.db.purchases.findOne({ _id: id, user });
-    return view(current!);
+    return (await this.db.purchases.findOne({ _id: row._id }))!;
+  }
+
+  private lastCallback = new Map<string, number>();
+  /**
+   * Provider callback. The request itself is never trusted: it only names a
+   * purchase, which is then re-checked with the provider. Repeats are cheap and
+   * harmless; bursts for the same purchase are collapsed to one check per 2s.
+   */
+  async callback(purchaseId: unknown): Promise<void> {
+    if (typeof purchaseId !== 'string' || purchaseId.length > 64) return;
+    const now = Date.now();
+    if (now - (this.lastCallback.get(purchaseId) ?? 0) < 2000) return;
+    this.lastCallback.set(purchaseId, now);
+    if (this.lastCallback.size > 10_000) this.lastCallback.clear();
+    const row = await this.db.purchases.findOne({
+      _id: purchaseId,
+      provider: this.provider.name,
+      status: { $in: ['pending', 'expired'] },
+    });
+    if (!row) return;
+    try {
+      await this.settle(row);
+    } catch (error) {
+      // A failed check is retried by the next callback or by the app's polling.
+      if (!(error instanceof ConflictException)) console.error('[payments] callback check failed', (error as Error).message);
+    }
   }
 
   async receipt(id: string, user: { _id: string; account?: { email: string } }): Promise<Receipt> {
