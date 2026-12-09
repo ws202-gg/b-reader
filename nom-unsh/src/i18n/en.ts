@@ -264,6 +264,7 @@ const en: typeof mn = {
   emailReceipt: 'Get by email',
   purchasedTab: 'Purchased',
   purchasedBadge: 'Purchased',
+  allBanks: 'Show all ({count})',
   bankAppMissing: 'Could not open {bank}. Scan the QR code instead.',
   startReading: 'Start reading',
   excerpt: 'Book excerpt',

@@ -130,6 +130,9 @@ const mmss = (ms: number) => {
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 };
 
+/** QPay returns ~24 bank apps; the first six (its own order) show until the reader asks for all. */
+const BANKS_SHOWN = 6;
+
 /** Splits into rows of n, padding the last row so cards keep the same width. */
 function chunk<T>(items: T[], n: number): (T | undefined)[][] {
   const rows: (T | undefined)[][] = [];
@@ -239,6 +242,7 @@ export function Payment({
   const [current, setCurrent] = useState(purchase),
     [now, setNow] = useState(Date.now()),
     [renewing, setRenewing] = useState(false),
+    [allBanks, setAllBanks] = useState(false),
     inflight = useRef(false);
   const pending = current.status === 'pending';
 
@@ -379,7 +383,7 @@ export function Payment({
       <View style={{ gap: 10 }}>
         {chunk<BankItem>(
           current.banks?.length
-            ? current.banks.map((b) => ({
+            ? current.banks.slice(0, allBanks ? undefined : BANKS_SHOWN).map((b) => ({
                 key: b.link,
                 name: (p.lang === 'mn' ? b.description : undefined) ?? b.name,
                 logo: b.logo,
@@ -405,6 +409,18 @@ export function Payment({
           </Row>
         ))}
       </View>
+      {!allBanks && (current.banks?.length ?? 0) > BANKS_SHOWN && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setAllBanks(true)}
+          hitSlop={8}
+          style={{ alignSelf: 'center', paddingVertical: 4 }}
+        >
+          <Label style={{ fontSize: 13, fontWeight: '700', color: s.inkAccent }}>
+            {t.allBanks.replace('{count}', String(current.banks!.length))}
+          </Label>
+        </Pressable>
+      )}
       {missingApp && (
         <Label style={{ fontSize: 12, color: s.muted }}>
           {t.bankAppMissing.replace('{bank}', missingApp)}

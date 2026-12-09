@@ -264,6 +264,7 @@ export default {
   emailReceipt: 'Имэйлээр авах',
   purchasedTab: 'Худалдаж авсан',
   purchasedBadge: 'Худалдаж авсан',
+  allBanks: 'Бүгдийг харах ({count})',
   bankAppMissing: '{bank} апп нээгдсэнгүй. QR кодыг уншуулж төлнө үү.',
   startReading: 'Уншиж эхлэх',
   excerpt: 'Номоос унших хэсэг',
