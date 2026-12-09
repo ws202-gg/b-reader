@@ -11,6 +11,8 @@ import type {
   Genre,
   Preferences,
   PublicationRights,
+  Purchase,
+  Receipt,
   ReaderAccount,
   RegistrationChallenge,
 } from '../../../shared/reader';
@@ -164,6 +166,9 @@ export const reader = {
   reviews: (id: string) => call<BookReview[]>('/books/' + id + '/reviews'),
   rate: (id: string, stars: number, text: string) => call<BookReview[]>('/books/' + id + '/reviews', 'PUT', { stars, text }),
   detail: (id: string) => call<Detail>('/books/' + id),
+  purchase: (id: string) => call<Purchase>('/books/' + id + '/purchase', 'POST'),
+  purchaseStatus: (id: string) => call<Purchase>('/purchases/' + id),
+  receipt: (id: string) => call<Receipt>('/purchases/' + id + '/receipt'),
   create: (author: string, genre?: Genre) =>
     call<Detail>('/books', 'POST', { title: '', author, ...(genre ? { genre } : {}) }),
   edit: (

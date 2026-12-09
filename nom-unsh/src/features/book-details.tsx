@@ -16,6 +16,7 @@ import { Cover } from '../ui/cover';
 import { Bar, Pill, Sheet, Success } from '../ui/store';
 import { Button, Field, Icon, Label, Row } from '../ui/elements';
 import { ToolButton } from './profile';
+import { forSale, formatPrice } from './purchase';
 
 type JacketBook = Pick<Book, 'title' | 'author' | 'art' | 'genre' | 'source' | 'rating'>;
 export function BookHeading({ book, small = false }: { book: JacketBook; small?: boolean }) {
@@ -551,7 +552,8 @@ export function BookDetails({
       >
         {[
           [t.page, book.pages ? String(book.pages) : '—'],
-          [t.progress, Math.round(book.progress) + '%'],
+          // Before purchase the price takes the reading-progress slot.
+          forSale(book) ? [t.price, formatPrice(book.price)] : [t.progress, Math.round(book.progress) + '%'],
           [t.reviewNoun, String(items?.length ?? book.reviewCount ?? 0)],
           [t.rating, average ? '★ ' + average.toFixed(1) : '—'],
         ].map(([k, v], i) => (
@@ -566,7 +568,7 @@ export function BookDetails({
             }}
           >
             <Label style={{ fontSize: 12, color: s.muted }}>{k}</Label>
-            <Label style={{ fontWeight: '700', fontSize: 16 }}>{v}</Label>
+            <Label style={{ fontWeight: '700', fontSize: 16, color: k === t.price ? s.inkAccent : s.text }}>{v}</Label>
           </View>
         ))}
       </Row>

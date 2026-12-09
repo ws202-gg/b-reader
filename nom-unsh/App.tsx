@@ -24,6 +24,7 @@ import { Button, Icon, Label, Row, type IconName } from './src/ui/elements';
 import { Library, ReadingList, Shelf } from './src/features/library';
 import { Search, initialSearch } from './src/features/search';
 import { BookDetails } from './src/features/book-details';
+import { PurchaseBar, forSale } from './src/features/purchase';
 import { ImportHub } from './src/features/import-hub';
 import { SavedLibrary } from './src/features/saved-library';
 import { Collections } from './src/features/collections';
@@ -465,7 +466,8 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               alignSelf: 'center',
               paddingHorizontal: screen === 'detail' ? 20 : 18,
               paddingTop: desktop ? 28 : 12,
-              paddingBottom: desktop ? 40 : 112 + insets.bottom,
+              // The detail purchase bar (with its preview hint) covers ~140px at the bottom.
+              paddingBottom: screen === 'detail' && book && forSale(book) ? 160 + insets.bottom : desktop ? 40 : 112 + insets.bottom,
               gap: 28,
               ...(screen === 'login' || screen === 'register' || screen === 'welcome'
                 ? { flexGrow: 1, justifyContent: screen === 'welcome' ? 'center' : 'flex-start', paddingBottom: 32 + insets.bottom }
@@ -746,6 +748,9 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
         )}
         </Animated.View>
         </KeyboardAvoidingView>
+        {screen === 'detail' && book && forSale(book) && (
+          <PurchaseBar book={book} busy={busy} buy={() => {}} />
+        )}
         {!desktop && !keyboardShown &&
           ['library', 'search', 'importHub', 'savedLibrary', 'collections', 'settings', 'readingList', 'favorites', 'profile'].includes(
             screen,
