@@ -10,14 +10,16 @@ export function Bar({
   title,
   back,
   children,
+  gap = 4,
 }: {
   title?: string;
   back: () => void;
   children?: ReactNode;
+  gap?: number;
 }) {
   const s = useStyle();
   return (
-    <Row style={{ flexWrap: 'nowrap', gap: 4 }}>
+    <Row style={{ flexWrap: 'nowrap', gap }}>
       <ToolButton icon="arrow" label={s.t.back} onPress={back} />
       <Label lines={2} style={{ flex: 1, fontWeight: '700', fontSize: 20 }}>
         {title}

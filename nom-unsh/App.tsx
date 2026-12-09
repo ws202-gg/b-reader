@@ -17,14 +17,14 @@ import {
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SoftPressable } from './src/ui/soft-pressable';
 import { StatusBar } from 'expo-status-bar';
-import type { Book, Detail, Genre, Preferences, ReaderAccount } from '../shared/reader';
-import { accountApi, reader } from './src/api/reader';
+import type { Book, Detail, Genre, Preferences, Purchase, ReaderAccount } from '../shared/reader';
+import { ApiError, accountApi, reader } from './src/api/reader';
 import { appearance, Appearance, brand, defaults } from './src/theme/theme';
 import { Button, Icon, Label, Row, type IconName } from './src/ui/elements';
 import { Library, ReadingList, Shelf } from './src/features/library';
 import { Search, initialSearch } from './src/features/search';
 import { BookDetails } from './src/features/book-details';
-import { PurchaseBar, forSale } from './src/features/purchase';
+import { Payment, PurchaseBar, forSale } from './src/features/purchase';
 import { ImportHub } from './src/features/import-hub';
 import { SavedLibrary } from './src/features/saved-library';
 import { Collections } from './src/features/collections';
@@ -51,6 +51,7 @@ type Screen =
   | 'search'
   | 'settings'
   | 'detail'
+  | 'payment'
   | 'editor'
   | 'read'
   | 'import'
@@ -88,6 +89,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
     [books, setBooks] = useState<Book[]>([]),
     [latest, setLatest] = useState<Book[]>([]),
     [book, setBook] = useState<Detail>(),
+    [purchase, setPurchase] = useState<Purchase>(),
     [ready, setReady] = useState(false);
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -280,6 +282,19 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
       }
     });
   }
+  function buy(b: Detail) {
+    run(async () => {
+      try {
+        setPurchase(await reader.purchase(b.id));
+        go('payment');
+      } catch (e) {
+        // Already bought (e.g. on another device): just show the unlocked book.
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        setBook(await reader.detail(b.id));
+        await refresh();
+      }
+    });
+  }
   function showDetail(d: Detail) {
     setBook(d);
     origin.current = 'library';
@@ -460,7 +475,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
                   ? 1000
                   : isPersonal
                     ? 512
-                    : screen === 'detail'
+                    : screen === 'detail' || screen === 'payment'
                       ? 620
                       : 1036,
               alignSelf: 'center',
@@ -491,6 +506,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
             ) : (
               !isPersonal &&
               screen !== 'detail' &&
+              screen !== 'payment' &&
               screen !== 'search' &&
               screen !== 'collections' &&
               screen !== 'savedLibrary' &&
@@ -690,6 +706,21 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               <Editor key={book.id} book={book} back={() => nav('library')} published={showDetail} />
             ) : screen === 'import' ? (
               <ImportBook back={() => nav('importHub')} done={showDetail} library={() => nav('savedLibrary')} />
+            ) : screen === 'payment' && book && purchase ? (
+              <Payment
+                key={purchase.id}
+                book={book}
+                purchase={purchase}
+                back={() => go('detail')}
+                paid={(done) =>
+                  run(async () => {
+                    setPurchase(done);
+                    setBook(await reader.detail(book.id));
+                    await refresh();
+                    go('detail');
+                  })
+                }
+              />
             ) : screen === 'detail' && book ? (
               <View
                 style={{
@@ -749,7 +780,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
         </Animated.View>
         </KeyboardAvoidingView>
         {screen === 'detail' && book && forSale(book) && (
-          <PurchaseBar book={book} busy={busy} buy={() => {}} />
+          <PurchaseBar book={book} busy={busy} buy={() => buy(book)} />
         )}
         {!desktop && !keyboardShown &&
           ['library', 'search', 'importHub', 'savedLibrary', 'collections', 'settings', 'readingList', 'favorites', 'profile'].includes(

@@ -1,9 +1,15 @@
-import { View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Platform, View } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Book } from '../../../shared/reader';
-import { useStyle } from '../theme/theme';
-import { Icon, Label } from '../ui/elements';
+import type { Book, Lang, Purchase } from '../../../shared/reader';
+import { reader } from '../api/reader';
+import { brand, useStyle } from '../theme/theme';
+import { Cover } from '../ui/cover';
+import { Icon, Label, Row } from '../ui/elements';
 import { SoftPressable as Pressable } from '../ui/soft-pressable';
+import { Bar } from '../ui/store';
 
 /** 9900 → "9,900₮" (the grouping the Figma screens use in both languages). */
 export const formatPrice = (amount: number) => String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '₮';
@@ -98,6 +104,258 @@ export function PurchaseBar({
           <Label style={{ fontSize: 16, fontWeight: '600', color: s.onAccent }}>{t.buy}</Label>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/** How often the payment screen asks the API whether the invoice is paid. */
+export const POLL_MS = 3000;
+
+// Bank apps shown under the QR (Figma "Банкууд"). Badge tints are fixed brand-like pastels.
+const BANKS: { mark: string; tint: string; name: Record<Lang, string> }[] = [
+  { mark: 'ХА', tint: '#d9edde', name: { mn: 'Хаан банк', en: 'Khan Bank' } },
+  { mark: 'ГО', tint: '#dbe5fa', name: { mn: 'Голомт банк', en: 'Golomt Bank' } },
+  { mark: 'ХХ', tint: '#dbebf7', name: { mn: 'ХХБ', en: 'TDB' } },
+  { mark: 'ХС', tint: '#fae5d6', name: { mn: 'Хас банк', en: 'XacBank' } },
+  { mark: 'ТБ', tint: '#ede0f5', name: { mn: 'Төрийн банк', en: 'State Bank' } },
+  { mark: 'QP', tint: '#eaf6ff', name: { mn: 'QPay хэтэвч', en: 'QPay wallet' } },
+];
+
+const mmss = (ms: number) => {
+  const total = Math.ceil(Math.max(0, ms) / 1000);
+  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+};
+
+/** Figma icon/spinner: a light track with an accent quarter arc, rotating. */
+function Spinner() {
+  const s = useStyle(),
+    spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (s.reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [spin, s.reduceMotion]);
+  return (
+    <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+      <Svg width={18} height={18} viewBox="0 0 18 18" fill="none">
+        <Path d="M15.75 9A6.75 6.75 0 1 1 9 2.25" stroke={s.dark ? s.edge : '#cce5f5'} strokeWidth={1.8} strokeLinecap="round" />
+        <Path d="M9 2.25A6.75 6.75 0 0 1 15.75 9" stroke={s.accent} strokeWidth={1.8} strokeLinecap="round" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** QPay screen: QR invoice, countdown, and a status check every 3 seconds until paid. */
+export function Payment({
+  book,
+  purchase,
+  back,
+  paid,
+}: {
+  book: Book;
+  purchase: Purchase;
+  back: () => void;
+  paid: (purchase: Purchase) => void;
+}) {
+  const s = useStyle(),
+    { t, p } = s;
+  const [current, setCurrent] = useState(purchase),
+    [now, setNow] = useState(Date.now()),
+    [renewing, setRenewing] = useState(false),
+    inflight = useRef(false);
+  const pending = current.status === 'pending';
+
+  const check = useCallback(async () => {
+    if (inflight.current) return;
+    inflight.current = true;
+    try {
+      setCurrent(await reader.purchaseStatus(current.id));
+    } catch {
+      // Network blips are retried by the next poll.
+    } finally {
+      inflight.current = false;
+    }
+  }, [current.id]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const poll = setInterval(check, POLL_MS),
+      tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      clearInterval(poll);
+      clearInterval(tick);
+    };
+  }, [pending, check]);
+
+  const announced = useRef(false);
+  useEffect(() => {
+    if (current.status !== 'paid' || announced.current) return;
+    announced.current = true;
+    paid(current);
+  }, [current, paid]);
+
+  async function renew() {
+    setRenewing(true);
+    try {
+      setCurrent(await reader.purchase(book.id));
+      setNow(Date.now());
+    } catch {
+      // Keep the expired state; the reader can try again.
+    } finally {
+      setRenewing(false);
+    }
+  }
+
+  const left = current.expiresAt - now;
+  const expired = current.status === 'expired' || (pending && left <= 0);
+  const format = book.source === 'manuscript' ? t.manuscript : book.source.toUpperCase();
+  return (
+    <View style={{ gap: 18 }}>
+      <Bar title={t.payTitle} back={back} gap={12} />
+      <Row
+        style={{
+          flexWrap: 'nowrap',
+          gap: 14,
+          paddingLeft: 14,
+          paddingRight: 16,
+          paddingVertical: 14,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: s.edge,
+          backgroundColor: s.surface,
+        }}
+      >
+        <Cover book={book} width={50} height={72} titleOnly />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Label lines={1} style={{ fontSize: 16, fontWeight: '600' }}>{book.title[p.lang]}</Label>
+          <Label lines={1} style={{ fontSize: 13, color: s.muted }}>{book.author[p.lang]}</Label>
+          <Label style={{ fontSize: 12, color: s.muted }}>{t.ebook} · {format}</Label>
+        </View>
+        <Label style={{ fontSize: 17, fontWeight: '700' }}>{formatPrice(current.amount)}</Label>
+      </Row>
+
+      <View style={{ backgroundColor: s.chip, borderRadius: 20, padding: 18, gap: 12, alignItems: 'center' }}>
+        <Row style={{ gap: 8, flexWrap: 'nowrap' }}>
+          <Label
+            style={{
+              backgroundColor: s.accent,
+              color: s.onAccent,
+              fontSize: 12,
+              fontWeight: '700',
+              paddingHorizontal: 8,
+              paddingVertical: 3,
+              borderRadius: 6,
+              overflow: 'hidden',
+            }}
+          >
+            QPay
+          </Label>
+          <Label style={{ fontSize: 15, fontWeight: '600' }}>{t.payByQr}</Label>
+        </Row>
+        {/* Always white behind the code so bank apps can scan it in dark mode too. */}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={t.payByQr}
+          style={{
+            backgroundColor: brand.white,
+            borderWidth: 1,
+            borderColor: s.edge,
+            borderRadius: 16,
+            padding: 16,
+            opacity: expired ? 0.25 : 1,
+          }}
+        >
+          <QRCode value={current.qrText} size={176} color={brand.ink} backgroundColor={brand.white} quietZone={0} />
+        </View>
+        <Label style={{ fontSize: 13, color: s.muted, textAlign: 'center' }}>{t.scanHint}</Label>
+        <Row
+          style={{
+            gap: 6,
+            flexWrap: 'nowrap',
+            backgroundColor: s.surface,
+            borderRadius: 12,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+          }}
+        >
+          <Icon name="clock" size={14} color={s.muted} />
+          <Label style={{ fontSize: 12, fontWeight: '500', color: s.muted }}>
+            {t.validFor} {mmss(expired ? 0 : left)}
+          </Label>
+        </Row>
+      </View>
+
+      <Label style={{ fontSize: 15, fontWeight: '600' }}>{t.orBank}</Label>
+      {/* Bank deep links come from the real QPay invoice; with the mock provider these are informational. */}
+      <View style={{ gap: 10 }}>
+        {[BANKS.slice(0, 3), BANKS.slice(3)].map((row, r) => (
+          <Row key={r} style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'stretch' }}>
+            {row.map((bank) => (
+              <Row
+                key={bank.mark}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  gap: 8,
+                  flexWrap: 'nowrap',
+                  paddingLeft: 10,
+                  paddingRight: 8,
+                  paddingVertical: 10,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: s.edge,
+                  backgroundColor: s.surface,
+                }}
+              >
+                <View
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 15,
+                    backgroundColor: bank.tint,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Label style={{ fontSize: 10, fontWeight: '700', color: brand.ink }}>{bank.mark}</Label>
+                </View>
+                <Label style={{ flex: 1, fontSize: 12, fontWeight: '500' }}>{bank.name[p.lang]}</Label>
+              </Row>
+            ))}
+          </Row>
+        ))}
+      </View>
+
+      <Row
+        style={{
+          gap: 10,
+          flexWrap: 'nowrap',
+          backgroundColor: s.chip,
+          borderRadius: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 12,
+        }}
+      >
+        {expired ? <Icon name="clock" size={18} color={s.muted} /> : <Spinner />}
+        <Label style={{ flex: 1, fontSize: 13, fontWeight: '500' }} lines={2}>
+          {expired ? t.invoiceExpired : t.awaitingPayment}
+        </Label>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={expired ? t.newInvoice : t.checkPayment}
+          disabled={renewing}
+          onPress={expired ? renew : check}
+          hitSlop={10}
+        >
+          <Label style={{ fontSize: 13, fontWeight: '700', color: s.inkAccent, opacity: renewing ? 0.45 : 1 }}>
+            {expired ? t.newInvoice : t.checkPayment}
+          </Label>
+        </Pressable>
+      </Row>
     </View>
   );
 }
