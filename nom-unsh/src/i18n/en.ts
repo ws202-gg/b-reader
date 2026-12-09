@@ -238,6 +238,8 @@ const en: typeof mn = {
   awaitingPayment: 'Waiting for payment…',
   checkPayment: 'Check',
   invoiceExpired: 'This QR code has expired',
+  duplicateRefunding: 'You already own this book, so we are refunding this payment',
+  duplicateRefunded: 'You already own this book, so this payment was refunded',
   newInvoice: 'New QR code',
   paySuccess: 'Payment successful!',
   addedToLibrary: '“{title}” was added to your library.',

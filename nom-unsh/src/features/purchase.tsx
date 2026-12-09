@@ -299,7 +299,10 @@ export function Payment({
   }
 
   const left = current.expiresAt - now;
+  // Paid for a book the reader already owns: the server is returning that money.
+  const duplicate = current.status === 'duplicate' || current.status === 'refund_pending' || current.status === 'refunded';
   const expired = current.status === 'expired' || (pending && left <= 0);
+  const closed = expired || duplicate;
   const format = book.source === 'manuscript' ? t.manuscript : book.source.toUpperCase();
   return (
     <View style={{ gap: 18 }}>
@@ -355,7 +358,7 @@ export function Payment({
             borderColor: s.edge,
             borderRadius: 16,
             padding: 16,
-            opacity: expired ? 0.25 : 1,
+            opacity: closed ? 0.25 : 1,
           }}
         >
           <QRCode value={current.qrText} size={176} color={brand.ink} backgroundColor={brand.white} quietZone={0} />
@@ -373,7 +376,7 @@ export function Payment({
         >
           <Icon name="clock" size={14} color={s.muted} />
           <Label style={{ fontSize: 12, fontWeight: '500', color: s.muted }}>
-            {t.validFor} {mmss(expired ? 0 : left)}
+            {t.validFor} {mmss(closed ? 0 : left)}
           </Label>
         </Row>
       </View>
@@ -404,7 +407,7 @@ export function Payment({
                   />
                 );
               const { key, ...props } = bank;
-              return <BankCard key={key} {...props} disabled={expired} />;
+              return <BankCard key={key} {...props} disabled={closed} />;
             })}
           </Row>
         ))}
@@ -437,21 +440,35 @@ export function Payment({
           paddingVertical: 12,
         }}
       >
-        {expired ? <Icon name="clock" size={18} color={s.muted} /> : <Spinner />}
-        <Label style={{ flex: 1, fontSize: 13, fontWeight: '500' }} lines={2}>
-          {expired ? t.invoiceExpired : t.awaitingPayment}
+        {duplicate ? (
+          <Icon name="receipt" size={18} color={s.muted} />
+        ) : expired ? (
+          <Icon name="clock" size={18} color={s.muted} />
+        ) : (
+          <Spinner />
+        )}
+        <Label style={{ flex: 1, fontSize: 13, fontWeight: '500' }} lines={3}>
+          {current.status === 'refunded'
+            ? t.duplicateRefunded
+            : duplicate
+              ? t.duplicateRefunding
+              : expired
+                ? t.invoiceExpired
+                : t.awaitingPayment}
         </Label>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={expired ? t.newInvoice : t.checkPayment}
-          disabled={renewing}
-          onPress={expired ? renew : check}
-          hitSlop={10}
-        >
-          <Label style={{ fontSize: 13, fontWeight: '700', color: s.inkAccent, opacity: renewing ? 0.45 : 1 }}>
-            {expired ? t.newInvoice : t.checkPayment}
-          </Label>
-        </Pressable>
+        {!duplicate && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expired ? t.newInvoice : t.checkPayment}
+            disabled={renewing}
+            onPress={expired ? renew : check}
+            hitSlop={10}
+          >
+            <Label style={{ fontSize: 13, fontWeight: '700', color: s.inkAccent, opacity: renewing ? 0.45 : 1 }}>
+              {expired ? t.newInvoice : t.checkPayment}
+            </Label>
+          </Pressable>
+        )}
       </Row>
     </View>
   );

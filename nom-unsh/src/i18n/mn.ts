@@ -238,6 +238,8 @@ export default {
   awaitingPayment: 'Төлбөр хүлээгдэж байна…',
   checkPayment: 'Шалгах',
   invoiceExpired: 'QR кодын хугацаа дууссан',
+  duplicateRefunding: 'Давхар төлбөр илэрсэн тул мөнгийг тань буцааж байна',
+  duplicateRefunded: 'Давхар төлбөр илэрсэн тул мөнгийг тань буцаалаа',
   newInvoice: 'Шинэ QR авах',
   paySuccess: 'Төлбөр амжилттай!',
   addedToLibrary: '«{title}» таны номын санд нэмэгдлээ.',
