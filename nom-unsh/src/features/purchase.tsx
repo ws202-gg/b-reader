@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Platform, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, Linking, Platform, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -130,6 +130,76 @@ const mmss = (ms: number) => {
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 };
 
+/** Splits into rows of n, padding the last row so cards keep the same width. */
+function chunk<T>(items: T[], n: number): (T | undefined)[][] {
+  const rows: (T | undefined)[][] = [];
+  for (let i = 0; i < items.length; i += n) {
+    const row: (T | undefined)[] = items.slice(i, i + n);
+    while (row.length < n) row.push(undefined);
+    rows.push(row);
+  }
+  return rows;
+}
+
+type BankItem = { key: string; name: string; tint: string; logo?: string; mark?: string; open?: () => void };
+
+/** Figma "Банкууд" card: badge (logo or initials) and name. Pressable only when it opens a bank app. */
+function BankCard({ name, logo, mark, tint, open, disabled }: {
+  name: string; logo?: string; mark?: string; tint: string; open?: () => void; disabled?: boolean;
+}) {
+  const s = useStyle();
+  const [broken, setBroken] = useState(false);
+  const badge = (
+    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: tint, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {logo && !broken ? (
+        <Image source={{ uri: logo }} style={{ width: 30, height: 30 }} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
+      ) : (
+        <Label style={{ fontSize: 10, fontWeight: '700', color: brand.ink }}>
+          {mark ?? name.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+        </Label>
+      )}
+    </View>
+  );
+  const card = {
+    // Explicit basis so pressable, plain and spacer cells share a row equally on web too.
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: 8,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    paddingLeft: 10,
+    paddingRight: 8,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: s.edge,
+    backgroundColor: s.surface,
+  };
+  const label = <Label lines={2} style={{ flex: 1, fontSize: 12, fontWeight: '500' }}>{name}</Label>;
+  if (!open)
+    return (
+      <View style={card}>
+        {badge}
+        {label}
+      </View>
+    );
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={name}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={open}
+      style={({ pressed }) => ({ ...card, backgroundColor: pressed ? s.banner : s.surface, opacity: disabled ? 0.45 : 1 })}
+    >
+      {badge}
+      {label}
+    </Pressable>
+  );
+}
+
 /** Figma icon/spinner: a light track with an accent quarter arc, rotating. */
 function Spinner() {
   const s = useStyle(),
@@ -200,6 +270,17 @@ export function Payment({
     announced.current = true;
     paid(current);
   }, [current, paid]);
+
+  const [missingApp, setMissingApp] = useState<string>();
+  async function openBank(link: string, name: string) {
+    setMissingApp(undefined);
+    try {
+      await Linking.openURL(link);
+    } catch {
+      // Not installed (or no handler on this device): the QR code still works.
+      setMissingApp(name);
+    }
+  }
 
   async function renew() {
     setRenewing(true);
@@ -294,45 +375,41 @@ export function Payment({
       </View>
 
       <Label style={{ fontSize: 15, fontWeight: '600' }}>{t.orBank}</Label>
-      {/* Bank deep links come from the real QPay invoice; with the mock provider these are informational. */}
+      {/* QPay invoices carry bank deep links; the mock provider shows the Figma list as information only. */}
       <View style={{ gap: 10 }}>
-        {[BANKS.slice(0, 3), BANKS.slice(3)].map((row, r) => (
+        {chunk<BankItem>(
+          current.banks?.length
+            ? current.banks.map((b) => ({
+                key: b.link,
+                name: (p.lang === 'mn' ? b.description : undefined) ?? b.name,
+                logo: b.logo,
+                tint: s.chip,
+                open: () => openBank(b.link, b.name),
+              }))
+            : BANKS.map((b) => ({ key: b.mark, name: b.name[p.lang], mark: b.mark, tint: b.tint })),
+          3,
+        ).map((row, r) => (
           <Row key={r} style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'stretch' }}>
-            {row.map((bank) => (
-              <Row
-                key={bank.mark}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  gap: 8,
-                  flexWrap: 'nowrap',
-                  paddingLeft: 10,
-                  paddingRight: 8,
-                  paddingVertical: 10,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: s.edge,
-                  backgroundColor: s.surface,
-                }}
-              >
-                <View
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 15,
-                    backgroundColor: bank.tint,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Label style={{ fontSize: 10, fontWeight: '700', color: brand.ink }}>{bank.mark}</Label>
-                </View>
-                <Label style={{ flex: 1, fontSize: 12, fontWeight: '500' }}>{bank.name[p.lang]}</Label>
-              </Row>
-            ))}
+            {row.map((bank, i) => {
+              if (!bank)
+                // Same padding and border as BankCard: on web flex-basis 0 still keeps them, so an empty spacer would be narrower.
+                return (
+                  <View
+                    key={i}
+                    style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingLeft: 10, paddingRight: 8, borderWidth: 1, borderColor: 'transparent' }}
+                  />
+                );
+              const { key, ...props } = bank;
+              return <BankCard key={key} {...props} disabled={expired} />;
+            })}
           </Row>
         ))}
       </View>
+      {missingApp && (
+        <Label style={{ fontSize: 12, color: s.muted }}>
+          {t.bankAppMissing.replace('{bank}', missingApp)}
+        </Label>
+      )}
 
       <Row
         style={{
