@@ -9,7 +9,9 @@ import type {
   Genre,
   Lang,
   Pair,
+  PaymentProviderName,
   Preferences,
+  PurchaseStatus,
   PublicationRights,
   Source,
 } from '../../../shared/reader';
@@ -38,7 +40,28 @@ export interface BookRow {
   fileId?: ObjectId;
   pages?: number;
   demoReceipt?: { id: string };
+  /** Price in MNT. Optional: books without it are free. */
+  price?: number;
   version: number;
+}
+export interface PurchaseRow {
+  _id: string;
+  user: string;
+  book: string;
+  /** Price charged, copied from the book when the invoice was created. */
+  amount: number;
+  status: PurchaseStatus;
+  provider: PaymentProviderName;
+  /** The provider's invoice id. */
+  providerRef: string;
+  /** The provider's payment/transaction id, known once paid. */
+  providerTxn?: string;
+  qrText: string;
+  bank?: string;
+  receiptNo: string;
+  createdAt: Date;
+  expiresAt: Date;
+  paidAt?: Date;
 }
 interface Entry {
   bookmark?: number;
@@ -63,6 +86,7 @@ export class Database implements OnModuleInit, OnModuleDestroy {
     _id: string; book: string; user: string; name: string; stars: number; text: string; date: number;
   }>('bookReviews');
   entries = this.db.collection<Entry>('libraryEntries');
+  purchases = this.db.collection<PurchaseRow>('purchases');
   users = this.db.collection<{
     _id: string;
     tokenHash: string;
@@ -151,6 +175,13 @@ export class Database implements OnModuleInit, OnModuleDestroy {
       this.books.createIndex({ published: 1, approvalStatus: 1, hiddenByAdmin: 1, source: 1, publishedAt: -1 }),
       this.books.createIndex({ published: 1, 'title.mn': 1 }),
       this.tickets.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
+      // A user owns a book at most once; pending/expired invoices may repeat.
+      this.purchases.createIndex(
+        { user: 1, book: 1 },
+        { unique: true, partialFilterExpression: { status: 'paid' }, name: 'user_book_paid_unique' },
+      ),
+      this.purchases.createIndex({ user: 1, paidAt: -1 }),
+      this.purchases.createIndex({ receiptNo: 1 }, { unique: true }),
     ]);
   }
   async onModuleDestroy() {

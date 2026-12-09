@@ -55,8 +55,40 @@ export interface Book {
   mine: boolean;
   saved: boolean;
   purchased?: boolean;
+  /** Price in MNT (whole tugrik). Absent means the book is free. */
+  price?: number;
   progress: number;
   openedAt: number;
+}
+export type PaymentProviderName = 'mock' | 'qpay';
+export type PurchaseStatus = 'pending' | 'paid' | 'expired';
+export interface Purchase {
+  id: string;
+  book: string;
+  amount: number;
+  status: PurchaseStatus;
+  provider: PaymentProviderName;
+  /** Payload to render as a QR code; the bank app scans it. */
+  qrText: string;
+  receiptNo: string;
+  bank?: string;
+  createdAt: number;
+  expiresAt: number;
+  paidAt?: number;
+}
+export interface Receipt {
+  receiptNo: string;
+  paidAt: number;
+  /** Account name of the buyer; null for guests. */
+  buyer: string | null;
+  provider: PaymentProviderName;
+  bank?: string;
+  providerTxn?: string;
+  book: { id: string; title: Pair; author: Pair; source: Source };
+  quantity: 1;
+  amount: number;
+  /** Present only when the server sets SHOW_VAT=true. Derived from amount, never stored. */
+  vat?: { net: number; tax: number; rate: 0.1 };
 }
 export interface Chapter {
   title: Pair;
@@ -67,6 +99,8 @@ export interface Detail extends Book {
   chapter: Chapter;
   chapters?: ChapterItem[];
   extracted?: boolean;
+  /** True when the book is paid and not yet bought: only the first chapter is served. */
+  locked?: boolean;
 }
 export interface Preferences {
   theme: 'editorial';
