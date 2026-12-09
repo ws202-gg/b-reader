@@ -35,4 +35,12 @@ export class PurchasesController {
   @Get('purchases/:id/receipt') async receipt(@Headers('authorization') h: string, @Param('id') id: string) {
     return this.purchases.receipt(id, await this.sessions.user(h));
   }
+  /** Body: { lang?: 'mn' | 'en' }. 503 when email is not configured, 429 within a minute of the last send. */
+  @Post('purchases/:id/receipt/email') @HttpCode(200) async emailReceipt(
+    @Headers('authorization') h: string,
+    @Param('id') id: string,
+    @Body('lang') lang: unknown,
+  ) {
+    return this.purchases.emailReceipt(id, await this.sessions.user(h), lang);
+  }
 }

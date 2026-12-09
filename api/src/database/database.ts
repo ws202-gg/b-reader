@@ -71,6 +71,8 @@ export interface PurchaseRow {
   refundError?: string;
   /** Admin user id that marked a manual refund. */
   refundedBy?: string;
+  /** Last time the receipt was emailed; limits sending to once a minute. */
+  receiptEmailedAt?: Date;
 }
 interface Entry {
   bookmark?: number;

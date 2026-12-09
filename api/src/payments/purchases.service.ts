@@ -1,4 +1,7 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException, BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { randomInt, randomUUID } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import type { Purchase, Receipt } from '../../../shared/reader';
@@ -6,6 +9,11 @@ import { BooksService } from '../books/books.service';
 import { Database, PurchaseRow } from '../database/database';
 import { priceOf } from './price';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './provider';
+import { EMAIL_PROVIDER, EmailSendError, type EmailProvider } from '../email/provider';
+import { receiptHtml, receiptPdf, receiptSubject, receiptText } from './receipt.document';
+
+/** One emailed receipt per purchase per minute. */
+export const RECEIPT_EMAIL_INTERVAL_MS = 60_000;
 
 /** How long a QR invoice stays payable. Matches the 05:00 countdown in the app. */
 export const INVOICE_TTL_MS = 5 * 60_000;
@@ -46,6 +54,7 @@ export class PurchasesService {
     private db: Database,
     private books: BooksService,
     @Inject(PAYMENT_PROVIDER) private provider: PaymentProvider,
+    @Inject(EMAIL_PROVIDER) private email: EmailProvider | null,
   ) {}
 
   /** Off by default: duplicates then only wait as refund_pending for an admin. */
@@ -256,5 +265,54 @@ export class PurchasesService {
       amount: row.amount,
       ...(process.env.SHOW_VAT === 'true' ? { vat: { net, tax: row.amount - net, rate: 0.1 as const } } : {}),
     };
+  }
+
+  /**
+   * Emails the receipt (HTML + PDF) to the account's registered address. Only the
+   * owner, only paid purchases, at most once a minute per receipt. Touches nothing
+   * but receiptEmailedAt, so a failed send never changes the purchase.
+   */
+  async emailReceipt(id: string, user: { _id: string; account?: { email: string } }, lang: unknown) {
+    if (!this.email) throw new ServiceUnavailableException('Email is not configured');
+    const receipt = await this.receipt(id, user);
+    const to = user.account?.email;
+    if (!to) throw new BadRequestException('This account has no email address');
+    const now = new Date();
+    // The stamp is the claim: concurrent taps cannot both pass the one-minute check.
+    const before = await this.db.purchases.findOneAndUpdate(
+      {
+        _id: id,
+        user: user._id,
+        status: 'paid',
+        $or: [
+          { receiptEmailedAt: { $exists: false } },
+          { receiptEmailedAt: { $lte: new Date(now.getTime() - RECEIPT_EMAIL_INTERVAL_MS) } },
+        ],
+      },
+      { $set: { receiptEmailedAt: now } },
+      { returnDocument: 'before' },
+    );
+    if (!before) throw new HttpException('Receipt was emailed less than a minute ago', 429);
+    const l = lang === 'en' ? 'en' : 'mn';
+    try {
+      const pdf = await receiptPdf(receipt, l);
+      await this.email.send({
+        to,
+        subject: receiptSubject(receipt, l),
+        text: receiptText(receipt, l),
+        html: receiptHtml(receipt, l),
+        attachments: [{ filename: receipt.receiptNo + '.pdf', content: pdf, contentType: 'application/pdf' }],
+      });
+    } catch (error) {
+      // Nothing was sent, so let the reader retry at once: put back the previous stamp (only if it is still ours).
+      await this.db.purchases.updateOne(
+        { _id: id, receiptEmailedAt: now },
+        before.receiptEmailedAt ? { $set: { receiptEmailedAt: before.receiptEmailedAt } } : { $unset: { receiptEmailedAt: '' } },
+      );
+      // EmailSendError messages hold only codes; anything else is not printed, in case it carries settings.
+      console.warn('[email] receipt', receipt.receiptNo, 'not sent:', error instanceof EmailSendError ? error.message : 'unexpected error');
+      throw new BadGatewayException('The email could not be sent');
+    }
+    return { ok: true, to };
   }
 }

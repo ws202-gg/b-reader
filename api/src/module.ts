@@ -10,6 +10,8 @@ import { PAYMENT_PROVIDER } from './payments/provider';
 import { selectPaymentProvider } from './payments/select';
 import { PurchasesService } from './payments/purchases.service';
 import { PurchasesController } from './payments/purchases.controller';
+import { EMAIL_PROVIDER } from './email/provider';
+import { selectEmailProvider } from './email/select';
 @Global()
 @Module({ providers: [Database], exports: [Database] })
 class DatabaseModule {}
@@ -28,7 +30,11 @@ class SessionsModule {}
 class BooksModule {}
 @Module({
   imports: [SessionsModule, BooksModule],
-  providers: [{ provide: PAYMENT_PROVIDER, useFactory: () => selectPaymentProvider() }, PurchasesService],
+  providers: [
+    { provide: PAYMENT_PROVIDER, useFactory: () => selectPaymentProvider() },
+    { provide: EMAIL_PROVIDER, useFactory: () => selectEmailProvider() },
+    PurchasesService,
+  ],
   controllers: [PurchasesController],
 })
 class PurchasesModule {}
