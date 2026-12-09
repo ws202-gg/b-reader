@@ -43,6 +43,8 @@ async function main() {
 main().catch((error) => {
   console.error(error?.code === 'EADDRINUSE'
     ? 'API port is already in use. Stop the previous development server and retry.'
-    : 'API startup failed. Check MongoDB and the listening address.');
+    : /PAYMENT_PROVIDER/.test(String(error?.message))
+      ? error.message
+      : 'API startup failed. Check MongoDB and the listening address.');
   process.exitCode = 1;
 });

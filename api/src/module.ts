@@ -6,6 +6,10 @@ import { Sessions, SessionsController } from './auth/sessions';
 import { AccountsController } from './auth/accounts';
 import { BooksService } from './books/books.service';
 import { BooksController } from './books/books.controller';
+import { PAYMENT_PROVIDER } from './payments/provider';
+import { selectPaymentProvider } from './payments/select';
+import { PurchasesService } from './payments/purchases.service';
+import { PurchasesController } from './payments/purchases.controller';
 @Global()
 @Module({ providers: [Database], exports: [Database] })
 class DatabaseModule {}
@@ -22,5 +26,11 @@ class SessionsModule {}
   exports: [BooksService],
 })
 class BooksModule {}
-@Module({ imports: [DatabaseModule, SessionsModule, BooksModule], controllers: [AdminController, HealthController], providers: [AdminGuard] })
+@Module({
+  imports: [SessionsModule, BooksModule],
+  providers: [{ provide: PAYMENT_PROVIDER, useFactory: () => selectPaymentProvider() }, PurchasesService],
+  controllers: [PurchasesController],
+})
+class PurchasesModule {}
+@Module({ imports: [DatabaseModule, SessionsModule, BooksModule, PurchasesModule], controllers: [AdminController, HealthController], providers: [AdminGuard] })
 export class ReaderModule {}
