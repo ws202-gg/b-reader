@@ -24,7 +24,7 @@ import { Button, Icon, Label, Row, type IconName } from './src/ui/elements';
 import { Library, ReadingList, Shelf } from './src/features/library';
 import { Search, initialSearch } from './src/features/search';
 import { BookDetails } from './src/features/book-details';
-import { Payment, PurchaseBar, forSale } from './src/features/purchase';
+import { Payment, PaymentSuccess, PurchaseBar, forSale } from './src/features/purchase';
 import { ImportHub } from './src/features/import-hub';
 import { SavedLibrary } from './src/features/saved-library';
 import { Collections } from './src/features/collections';
@@ -52,6 +52,7 @@ type Screen =
   | 'settings'
   | 'detail'
   | 'payment'
+  | 'paid'
   | 'editor'
   | 'read'
   | 'import'
@@ -475,7 +476,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
                   ? 1000
                   : isPersonal
                     ? 512
-                    : screen === 'detail' || screen === 'payment'
+                    : screen === 'detail' || screen === 'payment' || screen === 'paid'
                       ? 620
                       : 1036,
               alignSelf: 'center',
@@ -484,8 +485,8 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               // The detail purchase bar (with its preview hint) covers ~140px at the bottom.
               paddingBottom: screen === 'detail' && book && forSale(book) ? 160 + insets.bottom : desktop ? 40 : 112 + insets.bottom,
               gap: 28,
-              ...(screen === 'login' || screen === 'register' || screen === 'welcome'
-                ? { flexGrow: 1, justifyContent: screen === 'welcome' ? 'center' : 'flex-start', paddingBottom: 32 + insets.bottom }
+              ...(screen === 'login' || screen === 'register' || screen === 'welcome' || screen === 'paid'
+                ? { flexGrow: 1, justifyContent: screen === 'welcome' ? 'center' : 'flex-start', paddingBottom: (screen === 'paid' ? 24 : 32) + insets.bottom }
                 : null),
             }}
           >
@@ -507,6 +508,7 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
               !isPersonal &&
               screen !== 'detail' &&
               screen !== 'payment' &&
+              screen !== 'paid' &&
               screen !== 'search' &&
               screen !== 'collections' &&
               screen !== 'savedLibrary' &&
@@ -717,9 +719,17 @@ function Workspace({ onIdentityChange, showWelcome, onWelcomeFinished }: {
                     setPurchase(done);
                     setBook(await reader.detail(book.id));
                     await refresh();
-                    go('detail');
+                    go('paid');
                   })
                 }
+              />
+            ) : screen === 'paid' && book && purchase ? (
+              <PaymentSuccess
+                book={book}
+                purchase={purchase}
+                read={() => read(book)}
+                receipt={() => {}}
+                library={() => nav('savedLibrary')}
               />
             ) : screen === 'detail' && book ? (
               <View

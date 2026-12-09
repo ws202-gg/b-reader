@@ -44,6 +44,8 @@ const paths = {
   next: 'M8 5l7 7-7 7',
   mail: 'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M3 7l9 6 9-6',
   lock: 'M5 11h14v9H5z M8 11V7a4 4 0 0 1 8 0v4',
+  // Figma icon/receipt (19px grid) on the 24px grid.
+  receipt: 'M9 8h6 M9 12h6 M9 16h3 M6 3H18V21L16 19.5L14 21L12 19.5L10 21L8 19.5L6 21V3Z',
   // Figma icon/clock (14px grid) on the 24px grid.
   clock: 'M12 7v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   // Figma icon/cart (20px grid) scaled to the 24px grid.
@@ -104,6 +106,7 @@ export function Button({
   icon,
   disabled = false,
   compact = false,
+  labelSize,
 }: {
   label: string;
   onPress: () => void;
@@ -111,6 +114,8 @@ export function Button({
   icon?: IconName;
   disabled?: boolean;
   compact?: boolean;
+  /** Overrides the default 14/13px label, for designs that call for a larger label. */
+  labelSize?: number;
 }) {
   const s = useStyle(),
     color = active ? s.onAccent : s.inkAccent;
@@ -137,7 +142,7 @@ export function Button({
       })}
     >
       {icon && <Icon name={icon} color={color} />}
-      <Label style={{ fontSize: compact ? 13 : 14, fontWeight: '600', color }}>
+      <Label style={{ fontSize: labelSize ?? (compact ? 13 : 14), fontWeight: '600', color }}>
         {label}
       </Label>
     </Pressable>

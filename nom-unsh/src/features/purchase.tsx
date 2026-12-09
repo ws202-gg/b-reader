@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Book, Lang, Purchase } from '../../../shared/reader';
+import type { Book, Lang, Purchase, Receipt } from '../../../shared/reader';
 import { reader } from '../api/reader';
 import { brand, useStyle } from '../theme/theme';
 import { Cover } from '../ui/cover';
-import { Icon, Label, Row } from '../ui/elements';
+import { Button, Icon, Label, Row } from '../ui/elements';
 import { SoftPressable as Pressable } from '../ui/soft-pressable';
 import { Bar } from '../ui/store';
 
@@ -356,6 +356,124 @@ export function Payment({
           </Label>
         </Pressable>
       </Row>
+    </View>
+  );
+}
+
+/** 2026.12.09 14:32 in the reader's local time, as on the Figma receipt. */
+export function formatDateTime(ms: number) {
+  const d = new Date(ms),
+    two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** "QPay · Хаан банк"; the mock provider stands in for QPay, so it is labelled the same. */
+export const paymentMethod = (r: Pick<Receipt, 'bank'>) => ['QPay', r.bank].filter(Boolean).join(' · ');
+
+/** Success screen shown once the invoice is paid: summary rows and next steps. */
+export function PaymentSuccess({
+  book,
+  purchase,
+  read,
+  receipt,
+  library,
+}: {
+  book: Book;
+  purchase: Purchase;
+  read: () => void;
+  receipt: () => void;
+  library: () => void;
+}) {
+  const s = useStyle(),
+    { t, p } = s;
+  const [data, setData] = useState<Receipt>();
+  useEffect(() => {
+    let live = true;
+    reader
+      .receipt(purchase.id)
+      .then((r) => live && setData(r))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [purchase.id]);
+  const title = book.title[p.lang];
+  const rows: [string, string, boolean?][] = [
+    [t.receiptBook, title],
+    [t.receiptAmount, formatPrice(purchase.amount), true],
+    [t.paymentMethod, data ? paymentMethod(data) : paymentMethod(purchase)],
+    [t.receiptNo, purchase.receiptNo],
+    [t.receiptDate, formatDateTime(data?.paidAt ?? purchase.paidAt ?? Date.now())],
+  ];
+  return (
+    <View style={{ flexGrow: 1, gap: 12, alignItems: 'center', paddingTop: 58 }}>
+      <View
+        style={{
+          width: 96,
+          height: 96,
+          borderRadius: 48,
+          backgroundColor: s.dark ? s.mint : '#e2f6ec',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Svg width={46} height={46} viewBox="0 0 46 46" fill="none">
+          <Path
+            d="M9.58333 23.9583L18.2083 32.5833L36.4167 14.375"
+            stroke={s.dark ? '#5fd39b' : '#1c9461'}
+            strokeWidth={4.6}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </View>
+      <Label style={{ fontSize: 26, fontWeight: '700', textAlign: 'center' }}>{t.paySuccess}</Label>
+      <Label style={{ fontSize: 14, lineHeight: 22, color: s.muted, textAlign: 'center' }}>
+        {t.addedToLibrary.replace('{title}', title)}
+        {'\n'}
+        {t.fullUnlocked}
+      </Label>
+      <View
+        style={{
+          alignSelf: 'stretch',
+          borderWidth: 1,
+          borderColor: s.edge,
+          borderRadius: 16,
+          backgroundColor: s.surface,
+          paddingHorizontal: 16,
+          paddingVertical: 6,
+        }}
+      >
+        {rows.map(([k, v, bold], i) => (
+          <Row
+            key={k}
+            style={{
+              flexWrap: 'nowrap',
+              paddingVertical: 13,
+              borderBottomWidth: i < rows.length - 1 ? 1 : 0,
+              borderColor: s.edge,
+            }}
+          >
+            <Label style={{ flex: 1, fontSize: 13, color: s.muted }}>{k}</Label>
+            <Label lines={1} style={{ fontSize: 13, fontWeight: bold ? '700' : '500', flexShrink: 1, textAlign: 'right' }}>
+              {v}
+            </Label>
+          </Row>
+        ))}
+      </View>
+      <View style={{ flexGrow: 1, minHeight: 24 }} />
+      <View style={{ alignSelf: 'stretch', gap: 12 }}>
+        <Button active icon="book" label={t.startReading} labelSize={15} onPress={read} />
+        <Button icon="receipt" label={t.getReceipt} labelSize={15} disabled={!data} onPress={receipt} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={library}
+          style={{ height: 40, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Label style={{ fontSize: 15, fontWeight: '600', color: s.inkAccent }}>{t.backToLibrary}</Label>
+        </Pressable>
+      </View>
+      {!data && <ActivityIndicator color={s.accent} style={{ position: 'absolute', top: 0 }} />}
     </View>
   );
 }
