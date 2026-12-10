@@ -52,12 +52,17 @@ export function PurchaseBar({
       }}
     >
       {book.locked && (
+        // In the panel's own flow above the price row: an absolute label outside the panel
+        // ended up behind the buy button on iOS. Two lines at most, so narrow phones wrap
+        // instead of cutting the sentence.
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 12, alignItems: 'center' }}
+          style={{ width: '100%', maxWidth: 620, alignSelf: 'center', alignItems: 'center', marginBottom: 12 }}
         >
           <Label
+            lines={2}
             style={{
+              textAlign: 'center',
               backgroundColor: s.chip,
               color: s.inkAccent,
               fontSize: 12,
