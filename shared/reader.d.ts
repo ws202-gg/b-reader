@@ -61,7 +61,18 @@ export interface Book {
   openedAt: number;
 }
 export type PaymentProviderName = 'mock' | 'qpay';
-export type PurchaseStatus = 'pending' | 'paid' | 'expired';
+/**
+ * duplicate: paid for a book the reader already owns; refund_pending: that money is
+ * waiting to go back (automatic refund off, failed, or unconfirmed); refunded: returned.
+ */
+export type PurchaseStatus = 'pending' | 'paid' | 'expired' | 'duplicate' | 'refund_pending' | 'refunded';
+/** A bank app deep link returned with a QPay invoice. */
+export interface BankLink {
+  name: string;
+  description?: string;
+  logo?: string;
+  link: string;
+}
 export interface Purchase {
   id: string;
   book: string;
@@ -72,9 +83,12 @@ export interface Purchase {
   qrText: string;
   receiptNo: string;
   bank?: string;
+  /** Bank app deep links (QPay only). Absent with the mock provider. */
+  banks?: BankLink[];
   createdAt: number;
   expiresAt: number;
   paidAt?: number;
+  refundedAt?: number;
 }
 export interface Receipt {
   receiptNo: string;

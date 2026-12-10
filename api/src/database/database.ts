@@ -3,6 +3,7 @@ import type { Realm } from '../auth/verification';
 import { GridFSBucket, MongoClient, ObjectId } from 'mongodb';
 import type {
   ApprovalStatus,
+  BankLink,
   BookmarkItem,
   Chapter,
   ChapterItem,
@@ -58,10 +59,20 @@ export interface PurchaseRow {
   providerTxn?: string;
   qrText: string;
   bank?: string;
+  /** Bank app deep links from the provider's invoice (QPay). */
+  banks?: BankLink[];
   receiptNo: string;
   createdAt: Date;
   expiresAt: Date;
   paidAt?: Date;
+  /** When a duplicate payment was returned (by the provider, or marked by an admin). */
+  refundedAt?: Date;
+  /** Why a refund is still pending: refunds off, the provider's error, or no answer. */
+  refundError?: string;
+  /** Admin user id that marked a manual refund. */
+  refundedBy?: string;
+  /** Last time the receipt was emailed; limits sending to once a minute. */
+  receiptEmailedAt?: Date;
 }
 interface Entry {
   bookmark?: number;
